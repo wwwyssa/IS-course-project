@@ -1,3 +1,2 @@
-\c booking_db;
-
-CREATE INDEX idx_pets_owner_id ON pets (owner_id);
+-- Compatibility path; use the canonical db/index scripts.
+\ir ../db/index/idx_pets_owner_id.sql

@@ -1,3 +1,2 @@
-\c medical_db;
-
-CREATE INDEX idx_daily_reports_booking ON daily_reports (booking_id);
+-- Compatibility path; use the canonical db/index scripts.
+\ir ../db/index/idx_daily_reports_booking.sql

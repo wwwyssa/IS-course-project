@@ -36,6 +36,8 @@ CANCEL_REQUESTED --> CANCELLED : Подтверждена отмена\nили �
 
 CANCEL_REQUESTED --> SUCCEEDED : Провайдер подтвердил оплату,\nкоторая успела пройти до отмены\n/ уведомить Booking Service
 
+CANCEL_REQUESTED --> FAILED : Провайдер подтвердил\nокончательную неудачу оплаты\n/ уведомить Booking Service
+
 CANCEL_REQUESTED --> CANCEL_REQUESTED : Отмена не подтверждена\nили произошла сетевая ошибка\n/ повторить сверку и при необходимости отмену
 
 SUCCEEDED --> [*]
