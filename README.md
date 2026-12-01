@@ -8,8 +8,11 @@
 docker compose up -d --wait
 ```
 
-При первом запуске создаётся одна база `sanatorium` с четырьмя схемами:
-`auth`, `booking`, `medical`, `payment`. Загружаются таблицы, ограничения,
+При первом запуске создаётся одна база `sanatorium`. Все таблицы, функции и
+процедуры находятся в общей стандартной схеме `public`. В запросах можно писать
+`bookings`, `users`, `get_payments()` без префикса схемы. В SQL-файлах имена
+тоже записаны без префиксов; схема установки задаётся через `search_path`.
+Внутри функций и процедур закреплён путь `pg_catalog, public, pg_temp`. Загружаются таблицы, ограничения,
 индексы, восемь функций, три триггера, три процедуры и демонстрационные данные.
 Данные сохраняются в Docker volume.
 
@@ -42,7 +45,7 @@ docker compose exec postgres psql -U sanatorium_admin -d sanatorium
 docker compose exec -T postgres sh /workspace/tests/run.sh
 ```
 
-Проверяются FK между схемами, CHECK, NOT NULL и UNIQUE, цены и суммы демонстрационных
+Проверяются внешние ключи, CHECK, NOT NULL и UNIQUE, цены и суммы демонстрационных
 данных, значения по умолчанию и владельцы файлов. Проверки платежей покрывают
 фильтры, границы периода, пагинацию, подтверждение брони, повторный статус успеха,
 неверную сумму и валюту, отменённые и просроченные брони, а также откат транзакции.
@@ -52,20 +55,27 @@ docker compose exec -T postgres sh /workspace/tests/run.sh
 Основные проверки откатываются; временные данные конкурентных проверок удаляются.
 Значения последовательностей при этом могут увеличиваться.
 
+Для существующей БД с прежними схемами сначала выполните через psql
+`db/migrations/merge_schemas_into_public.sql`. Миграция переносит таблицы,
+последовательности и функции в `public`, сохраняет данные и удаляет пустые
+проектные схемы. Системные схемы PostgreSQL остаются. Миграция атомарна и
+может выполняться повторно; при конфликте имён изменения откатываются.
+Остальные миграции рассчитаны на `public` и выполняются после переноса.
+
 ## SQL-скрипты
 
 | Файл | Назначение |
 | --- | --- |
-| `db/create.sql` | Создание БД `sanatorium`, четырёх схем, таблиц, ограничений, функций, триггера и индексов |
+| `db/create.sql` | Создание БД `sanatorium`, таблиц, ограничений, функций, триггера и индексов |
 | `db/seed.sql` | Демонстрационные данные; можно повторять без дублирования строк |
-| `db/init.sql` | Последовательный запуск создания схем и загрузки данных |
+| `db/init.sql` | Последовательный запуск создания таблиц и загрузки данных |
 | `db/indexes.sql` | Создание индексов; можно повторять |
 | `db/drop.sql` | Удаление БД `sanatorium`, включая её данные |
 | `db/payment_db/functions.sql` | Получение платежей и подтверждение брони после оплаты |
 
 Каталоги `db/auth_db/`, `db/booking_db/`, `db/medical_db/`, `db/payment_db/`
-сохранили исторические имена. Каждый из них теперь описывает схему внутри общей
-БД `sanatorium`. Скрипты в `index/` являются обёртками над `db/index/`.
+сохранили исторические имена. В них сгруппированы SQL-файлы по назначению;
+все объекты создаются в `public` общей БД `sanatorium`. Скрипты в `index/` являются обёртками над `db/index/`.
 Скрипты используют команды `psql` (`\connect`, `\ir`); запускайте их через
 `psql`, а не как произвольный SQL-запрос в редакторе JDBC.
 
@@ -91,7 +101,7 @@ docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sanatorium_admin -
 
 ## Получение платежей
 
-`payment.get_payments(...)` возвращает строки таблицы `payment.payments`.
+`get_payments(...)` возвращает строки таблицы `payments`.
 Все фильтры необязательны:
 
 | Параметр | Назначение |
@@ -109,8 +119,8 @@ docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sanatorium_admin -
 Список может меняться между запросами страниц при добавлении новых платежей.
 
 ```sql
-SELECT * FROM payment.get_payments();
-SELECT * FROM payment.get_payments(
+SELECT * FROM get_payments();
+SELECT * FROM get_payments(
     p_booking_id => 1,
     p_status => 'SUCCEEDED',
     p_created_from => '2026-01-01 00:00:00+03',
@@ -126,15 +136,15 @@ SELECT * FROM payment.get_payments(
 ## Подтверждение брони после оплаты
 
 Триггер `trg_confirm_booking_after_payment` вызывает функцию
-`payment.confirm_booking_after_payment()` после INSERT или UPDATE поля `status`
-в `payment.payments`. При первом статусе `SUCCEEDED` бронь подтверждается, если:
+`confirm_booking_after_payment()` после INSERT или UPDATE поля `status`
+в `payments`. При первом статусе `SUCCEEDED` бронь подтверждается, если:
 
 - её статус — `AWAITING_PAYMENT`;
 - на момент обработки платежа `time_pay` ещё не наступил;
 - сумма платежа равна `total_amount` брони;
 - валюта платежа — `RUB`, в которой заданы цены проекта.
 
-Функция меняет `booking.bookings.status` на `CONFIRMED` в той же транзакции.
+Функция меняет `bookings.status` на `CONFIRMED` в той же транзакции.
 Повторный UPDATE уже успешного платежа не изменяет бронь. Обновление брони
 блокирует её строку и учитывает изменения параллельной транзакции.
 Срок оплаты проверяется после получения блокировки.
@@ -145,17 +155,17 @@ SELECT * FROM payment.get_payments(
 `paid_at` должны выполняться до сохранения статуса в БД.
 
 ```sql
-UPDATE payment.payments
+UPDATE payments
 SET status = 'SUCCEEDED', paid_at = clock_timestamp()
 WHERE payment_id = 1;
 ```
 
 ## Бан владельца
 
-Поле `auth.users.is_banned` по умолчанию равно `FALSE`.
+Поле `users.is_banned` по умолчанию равно `FALSE`.
 
 ```sql
-UPDATE auth.users SET is_banned = TRUE WHERE user_id = 1;
+UPDATE users SET is_banned = TRUE WHERE user_id = 1;
 ```
 
 Для заблокированного владельца запрещены создание брони, замена питомца,
@@ -175,9 +185,9 @@ UPDATE auth.users SET is_banned = TRUE WHERE user_id = 1;
 ## Процедуры бронирования
 
 ```sql
-CALL booking.expire_bookings();
-CALL booking.recalculate_booking_total(1);
-CALL booking.check_out_booking(1);
+CALL expire_bookings();
+CALL recalculate_booking_total(1);
+CALL check_out_booking(1);
 ```
 
 `expire_bookings` переводит только `AWAITING_PAYMENT` с наступившим `time_pay`
@@ -207,13 +217,13 @@ CALL booking.check_out_booking(1);
 ## Медицинские функции
 
 ```sql
-SELECT * FROM medical.get_pet_files(1);
-SELECT * FROM medical.get_pending_medical_cards();
-SELECT medical.get_pet_medical_history(1);
+SELECT * FROM get_pet_files(1);
+SELECT * FROM get_pending_medical_cards();
+SELECT get_pet_medical_history(1);
 ```
 
 `get_pet_files(p_pet_id)` возвращает метаданные файлов из медкарты и из отчётов
-по всем бронированиям питомца. Поля соответствуют `medical.files`: ID, ссылки
+по всем бронированиям питомца. Поля соответствуют `files`: ID, ссылки
 на карту или отчёт, MIME-тип (`type`), bucket, ключ объекта, исходное имя,
 размер и время создания. Сортировка — `created_at DESC, file_id DESC`.
 Файлы других питомцев не включаются. Отсутствие карты не мешает получить
@@ -245,31 +255,31 @@ SELECT medical.get_pet_medical_history(1);
 
 ## Правила данных
 
-- Все таблицы находятся в одной БД. Связи между схемами защищены обычными FK,
+- Все таблицы находятся в общей схеме `public` одной БД. Связи защищены обычными FK,
   включая владельцев питомцев, медкарты, авторов отчётов и брони платежей.
-- `booking.bookings.time_pay` — крайний срок оплаты. `payment.payments.paid_at` —
+- `bookings.time_pay` — крайний срок оплаты. `payments.paid_at` —
   время успешной оплаты. Статусы брони: `AWAITING_PAYMENT`, `CONFIRMED`,
   `CHECKED_IN`, `COMPLETED`, `CANCELLED`, `EXPIRED`.
 - Номер занят на полуинтервале `[start_date, end_date)`: день выезда можно использовать
   для следующего заезда. Ограничение EXCLUDE защищает от пересечений, в том числе
-  при конкурентных запросах. `booking.rooms.is_available` означает доступность
+  при конкурентных запросах. `rooms.is_available` означает доступность
   номера для эксплуатации; свободные даты определяются по бронированиям.
 - Поиск свободных номеров и проверку остальных переходов статусов выполняет
-  будущий сервис бронирований; просроченные брони обрабатывает `booking.expire_bookings()`.
-- Цены нужно явно передавать в `booking.bookings.room_price_per_day` и
-  `booking.booking_services.unit_price`. Изменение каталога не меняет сохранённые
+  будущий сервис бронирований; просроченные брони обрабатывает `expire_bookings()`.
+- Цены нужно явно передавать в `bookings.room_price_per_day` и
+  `booking_services.unit_price`. Изменение каталога не меняет сохранённые
   цены. `total_amount` нужно явно рассчитывать и обновлять; значение по умолчанию — `0`.
   Демонстрационная сумма: `6 × 1500 + 6 × 300 + 2 × 800 = 12400`.
-- Одна строка `payment.payments` — одна попытка оплаты. UNIQUE запрещает повторный
+- Одна строка `payments` — одна попытка оплаты. UNIQUE запрещает повторный
   `idem_key`. Обработку повторных API-запросов и переходов статусов платежа делает backend.
-- `medical.files` содержит метаданные объектов S3/SeaweedFS. Файл относится либо
+- `files` содержит метаданные объектов S3/SeaweedFS. Файл относится либо
   к медкарте, либо к отчёту; CHECK требует ровно одну ссылку. Удаление строки
   метаданных не удаляет объект из S3. Файлы из тестовых данных в S3 не загружаются.
 
 Пример создания брони без дополнительных услуг:
 
 ```sql
-INSERT INTO booking.bookings (pet_id, room_id, start_date, end_date, room_price_per_day, total_amount)
+INSERT INTO bookings (pet_id, room_id, start_date, end_date, room_price_per_day, total_amount)
 VALUES (1, 2, '2027-06-01', '2027-06-07', 3500, 21000)
 RETURNING booking_id, status, time_pay, total_amount;
 ```

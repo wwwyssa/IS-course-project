@@ -1,10 +1,10 @@
 \set ON_ERROR_STOP on
 \connect sanatorium
+SET search_path = public, pg_catalog;
 BEGIN;
-CREATE SCHEMA IF NOT EXISTS payment;
-CREATE TABLE payment.payments (
+CREATE TABLE payments (
     payment_id SERIAL PRIMARY KEY,
-    booking_id INT NOT NULL REFERENCES booking.bookings(booking_id) ON DELETE RESTRICT,
+    booking_id INT NOT NULL REFERENCES bookings(booking_id) ON DELETE RESTRICT,
     amount NUMERIC(10,2) NOT NULL CHECK (amount > 0),
     currency CHAR(3) NOT NULL DEFAULT 'RUB' CHECK (currency ~ '^[A-Z]{3}$'),
     status VARCHAR(50) NOT NULL DEFAULT 'CREATING'

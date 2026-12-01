@@ -1,8 +1,8 @@
 \set ON_ERROR_STOP on
 \connect sanatorium
+SET search_path = public, pg_catalog;
 BEGIN;
-CREATE SCHEMA IF NOT EXISTS auth;
-CREATE TABLE auth.users (
+CREATE TABLE users (
     user_id SERIAL PRIMARY KEY,
     full_name VARCHAR(255) NOT NULL CHECK (btrim(full_name) <> ''),
     email VARCHAR(255) UNIQUE NOT NULL CHECK (btrim(email) <> ''),

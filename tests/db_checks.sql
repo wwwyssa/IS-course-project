@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 
 \connect sanatorium
-SET search_path = auth, public;
+SET search_path = public;
 BEGIN;
 CREATE TEMP TABLE test_assertions (passed BOOLEAN, description TEXT);
 CREATE TEMP TABLE test_errors (statement TEXT, expected_state TEXT);
@@ -16,7 +16,7 @@ ROLLBACK;
 \echo Auth constraints: OK
 
 \connect sanatorium
-SET search_path = booking, public;
+SET search_path = public;
 BEGIN;
 CREATE TEMP TABLE test_assertions (passed BOOLEAN, description TEXT);
 CREATE TEMP TABLE test_errors (statement TEXT, expected_state TEXT);
@@ -58,7 +58,7 @@ ROLLBACK;
 \echo Booking constraints, explicit prices and defaults: OK
 
 \connect sanatorium
-SET search_path = medical, public;
+SET search_path = public;
 BEGIN;
 CREATE TEMP TABLE test_assertions (passed BOOLEAN, description TEXT);
 CREATE TEMP TABLE test_errors (statement TEXT, expected_state TEXT);
@@ -83,7 +83,7 @@ ROLLBACK;
 \echo Medical cards, file ownership and document metadata: OK
 
 \connect sanatorium
-SET search_path = payment, public;
+SET search_path = public;
 BEGIN;
 CREATE TEMP TABLE test_assertions (passed BOOLEAN, description TEXT);
 CREATE TEMP TABLE test_errors (statement TEXT, expected_state TEXT);
