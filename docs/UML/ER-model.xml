@@ -1,0 +1,120 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="ER-модель" id="er-main">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1840" pageHeight="1500">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="&lt;b&gt;ER-модель: санаторий для животных&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=32;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="70" y="30" width="1700" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="10 сущностей; связь M:N между бронированиями и услугами" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=19;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="70" y="95" width="1700" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="person" value="&lt;b&gt;Пользователь&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;Persons&lt;/font&gt;&lt;hr&gt;&lt;u&gt;user_id&lt;/u&gt;&lt;br&gt;full_name&lt;br&gt;email&lt;br&gt;phone&lt;br&gt;role" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="80" y="180" width="300" height="232" as="geometry" />
+        </mxCell>
+        <mxCell id="pet" value="&lt;b&gt;Питомец&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;pets&lt;/font&gt;&lt;hr&gt;&lt;u&gt;pet_id&lt;/u&gt;&lt;br&gt;name&lt;br&gt;species&lt;br&gt;breed" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="550" y="180" width="300" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="card" value="&lt;b&gt;Медицинская карта&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;pet_medical_cards&lt;/font&gt;&lt;hr&gt;&lt;u&gt;card_id&lt;/u&gt;&lt;br&gt;allergies&lt;br&gt;ver_status" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="180" width="300" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="category" value="&lt;b&gt;Категория номера&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;room_categories&lt;/font&gt;&lt;hr&gt;&lt;u&gt;category_id&lt;/u&gt;&lt;br&gt;name&lt;br&gt;price_per_day" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1490" y="180" width="260" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="room" value="&lt;b&gt;Номер&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;rooms&lt;/font&gt;&lt;hr&gt;&lt;u&gt;room_id&lt;/u&gt;&lt;br&gt;room_number&lt;br&gt;is_available" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1490" y="690" width="260" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="booking" value="&lt;b&gt;Бронирование&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;bookings&lt;/font&gt;&lt;hr&gt;&lt;u&gt;booking_id&lt;/u&gt;&lt;br&gt;start_date&lt;br&gt;end_date&lt;br&gt;status&lt;br&gt;total_amount&lt;br&gt;time_pay" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="550" y="690" width="300" height="280" as="geometry" />
+        </mxCell>
+        <mxCell id="report" value="&lt;b&gt;Ежедневный отчёт&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;daily_reports&lt;/font&gt;&lt;hr&gt;&lt;u&gt;report_id&lt;/u&gt;&lt;br&gt;act_status&lt;br&gt;report_text" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="80" y="760" width="300" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="media" value="&lt;b&gt;Вложение отчёта&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;report_media&lt;/font&gt;&lt;hr&gt;&lt;u&gt;media_id&lt;/u&gt;&lt;br&gt;media_type&lt;br&gt;s3_object_key" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="80" y="1130" width="300" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="payment" value="&lt;b&gt;Платёж&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;payments&lt;/font&gt;&lt;hr&gt;&lt;u&gt;payment_id&lt;/u&gt;&lt;br&gt;amount&lt;br&gt;status&lt;br&gt;idem_key" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="550" y="1130" width="300" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="service" value="&lt;b&gt;Услуга&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;services&lt;/font&gt;&lt;hr&gt;&lt;u&gt;service_id&lt;/u&gt;&lt;br&gt;name&lt;br&gt;price" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="1130" width="300" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-1" value="владеет" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=1;exitY=0.387931;exitDx=0;exitDy=0;entryX=0;entryY=0.428571;entryDx=0;entryDy=0;" edge="1" parent="1" source="person" target="pet">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-2" value="составляет как сотрудник" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="person" target="report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-3" value="имеет медкарту" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToOne;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=1;exitY=0.428571;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="pet" target="card">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-4" value="имеет бронирования" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="pet" target="booking">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-5" value="объединяет номера" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="category" target="room">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-6" value="используется в" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.321429;entryDx=0;entryDy=0;" edge="1" parent="1" source="room" target="booking">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-7" value="имеет отчёты" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0;exitY=0.464286;exitDx=0;exitDy=0;entryX=1;entryY=0.333333;entryDx=0;entryDy=0;" edge="1" parent="1" source="booking" target="report">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-8" value="содержит вложения" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="report" target="media">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-9" value="имеет платежи" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="booking" target="payment">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel-10" value="включает: M:N; quantity" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERzeroToMany;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#7c3aed;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.388889;entryDx=0;entryDy=0;" edge="1" parent="1" source="booking" target="service">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="960" y="900" />
+              <mxPoint x="960" y="1200" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legend" value="Кратности: черта — один; кружок — ноль; «лапка» — много.&lt;br&gt;Подчёркнут идентификатор. FK заменены связями; SQL-типы опущены.&lt;br&gt;У отчёта один автор — пользователь в роли сотрудника.&lt;br&gt;quantity — количество услуги в бронировании, атрибут связи M:N." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=18;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="990" y="440" width="780" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="footer" value="Источник: Datalogical-unified.drawio. Развёртка M:N показана на второй странице." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=18;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="70" y="1410" width="1700" height="40" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="Развёртка M:N" id="er-association">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1650" pageHeight="650">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title2" value="&lt;b&gt;Связь M:N: бронирования и услуги&lt;/b&gt;" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=30;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="60" y="30" width="1520" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle2" value="Одна бронь включает несколько услуг; одна услуга встречается в нескольких бронях." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=19;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="60" y="100" width="1520" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="b" value="&lt;b&gt;Бронирование&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;bookings&lt;/font&gt;&lt;hr&gt;&lt;u&gt;booking_id&lt;/u&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="80" y="220" width="340" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="bs" value="&lt;b&gt;Заказанная услуга&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;booking_services&lt;/font&gt;&lt;hr&gt;&lt;u&gt;booking_id + service_id&lt;/u&gt;&lt;br&gt;quantity" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="650" y="220" width="340" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="s" value="&lt;b&gt;Услуга&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:14px&quot; color=&quot;#64748b&quot;&gt;services&lt;/font&gt;&lt;hr&gt;&lt;u&gt;service_id&lt;/u&gt;" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=14;fontFamily=Arial;fontSize=18;fillColor=#eff6ff;strokeColor=#334155;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1220" y="220" width="340" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="d1" value="включает" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="b" target="bs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d2" value="заказывается" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#475569;strokeWidth=2;fontSize=16;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="s" target="bs">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="note2" value="booking_services — ассоциативная сущность.&lt;br&gt;Пара «бронирование + услуга» — составной идентификатор; quantity — количество.&lt;br&gt;Это развёртка связи с первой страницы, а не дополнительная независимая связь." style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=20;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="80" y="460" width="1480" height="120" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
