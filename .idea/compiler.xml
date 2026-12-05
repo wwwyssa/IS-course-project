@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <bytecodeTargetLevel target="17" />
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="IS-course-project.auth-user-service" options="-parameters" />
+      <module name="IS-course-project.auth-user-service.main" options="-parameters" />
+      <module name="IS-course-project.auth-user-service.test" options="-parameters" />
+      <module name="IS-course-project.booking-service" options="-parameters" />
+      <module name="IS-course-project.booking-service.main" options="-parameters" />
+      <module name="IS-course-project.booking-service.test" options="-parameters" />
+      <module name="IS-course-project.common-model" options="-parameters" />
+      <module name="IS-course-project.common-model.main" options="-parameters" />
+      <module name="IS-course-project.common-model.test" options="-parameters" />
+      <module name="IS-course-project.common-storage" options="-parameters" />
+      <module name="IS-course-project.common-storage.main" options="-parameters" />
+      <module name="IS-course-project.common-storage.test" options="-parameters" />
+      <module name="IS-course-project.medical-service" options="-parameters" />
+      <module name="IS-course-project.medical-service.main" options="-parameters" />
+      <module name="IS-course-project.medical-service.test" options="-parameters" />
+      <module name="IS-course-project.payment-service" options="-parameters" />
+      <module name="IS-course-project.payment-service.main" options="-parameters" />
+      <module name="IS-course-project.payment-service.test" options="-parameters" />
+    </option>
+  </component>
+</project>

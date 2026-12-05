@@ -39,6 +39,7 @@ CREATE TABLE bookings (
     room_price_per_day NUMERIC(10,2) NOT NULL CHECK (room_price_per_day >= 0),
     total_amount NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
     time_pay TIMESTAMPTZ NOT NULL DEFAULT (clock_timestamp() + INTERVAL '30 minutes'),
+    discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (discount_percent BETWEEN 0 AND 100),
     CONSTRAINT check_dates CHECK (end_date > start_date),
     CONSTRAINT no_overlapping_room_bookings EXCLUDE USING gist (
         room_id WITH =,
@@ -53,11 +54,12 @@ CREATE TABLE services (
 );
 
 CREATE TABLE booking_services (
+    booking_service_id SERIAL PRIMARY KEY,
     booking_id INT NOT NULL REFERENCES bookings(booking_id) ON DELETE CASCADE,
     service_id INT NOT NULL REFERENCES services(service_id) ON DELETE RESTRICT,
     quantity INT NOT NULL DEFAULT 1 CHECK (quantity > 0),
     unit_price NUMERIC(10,2) NOT NULL CHECK (unit_price >= 0),
-    PRIMARY KEY (booking_id, service_id)
+    UNIQUE (booking_id, service_id)
 );
 
 \ir functions.sql

@@ -3,3 +3,4 @@
 \ir booking_db/seed.sql
 \ir medical_db/seed.sql
 \ir payment_db/seed.sql
+\ir extensions/seed.sql

@@ -7,9 +7,15 @@ BEGIN
     END IF;
     IF (SELECT COUNT(*) FROM pg_tables WHERE schemaname='public' AND tablename IN (
         'users','pets','room_categories','rooms','bookings','services','booking_services',
-        'pet_medical_cards','daily_reports','files','payments'
-    )) <> 11 THEN
-        RAISE EXCEPTION 'Expected eleven project tables in public';
+        'pet_medical_cards','daily_reports','files','payments',
+        'vet_profiles','pet_locations','pet_activity_history','feeding_records',
+        'promo_codes','booking_documents','appointments'
+    )) <> 18 THEN
+        RAISE EXCEPTION 'Expected eighteen project tables in public';
+    END IF;
+    IF to_regclass('public.promo_redemptions') IS NOT NULL
+       OR to_regclass('public.loyalty_transactions') IS NOT NULL THEN
+        RAISE EXCEPTION 'Removed promotion/loyalty history tables still exist';
     END IF;
 END;
 $$;

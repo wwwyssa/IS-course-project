@@ -22,6 +22,22 @@ CALL recalculate_booking_total(2000000001);
 CALL recalculate_booking_total(2000000001);
 INSERT INTO test_assertions VALUES
 ((SELECT total_amount=7900 FROM bookings WHERE booking_id=2000000001),'Recalculation reflects quantity and is repeatable');
+UPDATE bookings SET discount_percent=10 WHERE booking_id=2000000001;
+CALL recalculate_booking_total(2000000001);
+CALL recalculate_booking_total(2000000001);
+INSERT INTO test_assertions VALUES
+((SELECT total_amount=7110 FROM bookings WHERE booking_id=2000000001),'Discount applies to accommodation plus services without compounding');
+UPDATE bookings SET discount_percent=33.33 WHERE booking_id=2000000001;
+CALL recalculate_booking_total(2000000001);
+INSERT INTO test_assertions VALUES
+((SELECT total_amount=5266.93 FROM bookings WHERE booking_id=2000000001),'Percentage discount rounds to kopecks');
+INSERT INTO bookings(booking_id,pet_id,room_id,start_date,end_date,room_price_per_day,discount_percent,time_pay)
+VALUES (2000000006,1,2,'2090-01-11','2090-01-13',3500,100,clock_timestamp()+INTERVAL '1 hour');
+CALL recalculate_booking_total(2000000006);
+INSERT INTO payments(booking_id,amount,status,idem_key)
+VALUES (2000000006,1,'SUCCEEDED','test-procedure-full-discount');
+INSERT INTO test_assertions VALUES
+((SELECT total_amount=1 AND status='CONFIRMED' FROM bookings WHERE booking_id=2000000006),'100 percent discount charges one ruble and uses existing confirmation trigger');
 INSERT INTO payments(booking_id,amount,status,idem_key)
 VALUES (2000000004,1,'SUCCEEDED','test-procedure-paid');
 UPDATE users SET is_banned=TRUE WHERE user_id=1;
@@ -35,6 +51,8 @@ INSERT INTO test_assertions VALUES
 ((SELECT status='CONFIRMED' FROM bookings WHERE booking_id=2000000005),'Confirmed booking is not expired'),
 ((SELECT COUNT(*)=3 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='p'),'Three booking procedures installed');
 INSERT INTO test_errors VALUES
+($q$UPDATE bookings SET discount_percent=101 WHERE booking_id=2000000001$q$,'23514'),
+($q$UPDATE bookings SET discount_percent=-1 WHERE booking_id=2000000001$q$,'23514'),
 ($q$CALL recalculate_booking_total(NULL)$q$,'22023'),
 ($q$CALL recalculate_booking_total(0)$q$,'22023'),
 ($q$CALL recalculate_booking_total(2147483647)$q$,'P0002'),

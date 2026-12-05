@@ -1,0 +1,55 @@
+plugins {
+    id 'base'
+    id 'org.springframework.boot' version '4.2.0' apply false
+}
+
+allprojects {
+    group = 'web'
+    version = '1.0-SNAPSHOT'
+}
+
+subprojects {
+    repositories {
+        mavenCentral()
+    }
+
+    pluginManager.withPlugin('java') {
+        java {
+            toolchain {
+                languageVersion = JavaLanguageVersion.of(17)
+            }
+        }
+
+        tasks.withType(JavaCompile).configureEach {
+            options.encoding = 'UTF-8'
+            options.compilerArgs.add('-parameters')
+        }
+    }
+
+    pluginManager.withPlugin('org.springframework.boot') {
+        dependencies {
+            implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+            implementation project(':common-model')
+            implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+            implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+            implementation 'org.springframework.boot:spring-boot-starter-validation'
+            runtimeOnly 'org.postgresql:postgresql'
+        }
+
+        tasks.named('bootRun') {
+            workingDir = rootProject.projectDir
+        }
+
+        tasks.named('jar') {
+            enabled = false
+        }
+    }
+}
+
+tasks.named('build') {
+    dependsOn subprojects.collect { "${it.path}:build" }
+}
+
+tasks.named('clean') {
+    dependsOn subprojects.collect { "${it.path}:clean" }
+}

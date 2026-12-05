@@ -6,4 +6,7 @@ SELECT 'CREATE DATABASE sanatorium' WHERE NOT EXISTS (SELECT FROM pg_database WH
 \ir medical_db/schema.sql
 \ir payment_db/schema.sql
 \ir booking_db/procedures.sql
+BEGIN;
+\ir extensions/schema.sql
+COMMIT;
 \ir indexes.sql

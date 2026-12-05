@@ -1,0 +1,29 @@
+server:
+  port: ${AUTH_USER_PORT:8081}
+
+spring:
+  application:
+    name: auth-user-service
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:55432}/sanatorium
+    username: ${POSTGRES_USER:sanatorium_admin}
+    password: ${POSTGRES_PASSWORD:sanatorium_dev_password}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      data-source-properties:
+        ApplicationName: ${spring.application.name}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: public
+        jdbc:
+          time_zone: UTC
+  sql:
+    init:
+      mode: never

@@ -1,0 +1,10 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    api platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    api 'jakarta.persistence:jakarta.persistence-api'
+    api 'jakarta.validation:jakarta.validation-api'
+}
+

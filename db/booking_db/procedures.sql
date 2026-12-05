@@ -18,6 +18,7 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE v_booking bookings%ROWTYPE;
+        v_total NUMERIC;
 BEGIN
     IF p_booking_id IS NULL OR p_booking_id <= 0 THEN
         RAISE EXCEPTION 'Invalid booking ID' USING ERRCODE='22023';
@@ -35,10 +36,12 @@ BEGIN
         RAISE EXCEPTION 'Only an unpaid booking awaiting payment can be recalculated'
             USING ERRCODE='23514';
     END IF;
-    UPDATE bookings
-    SET total_amount = (v_booking.end_date-v_booking.start_date)*v_booking.room_price_per_day
+    v_total := (v_booking.end_date-v_booking.start_date)*v_booking.room_price_per_day
         + COALESCE((SELECT SUM(quantity*unit_price) FROM booking_services
-                    WHERE booking_id=p_booking_id),0)
+                    WHERE booking_id=p_booking_id),0);
+    UPDATE bookings
+    SET total_amount = CASE WHEN v_booking.discount_percent = 100 THEN 1.00
+        ELSE round(v_total * (1 - v_booking.discount_percent / 100), 2) END
     WHERE booking_id=p_booking_id;
 END;
 $$;

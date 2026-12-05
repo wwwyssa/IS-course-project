@@ -8,4 +8,5 @@ psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d sanatorium -f "$scrip
 sh "$script_dir/concurrency.sh"
 psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d sanatorium -f "$script_dir/procedures.sql"
 psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d sanatorium -f "$script_dir/medical.sql"
+psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d sanatorium -f "$script_dir/srs_tables.sql"
 echo "All database checks passed."

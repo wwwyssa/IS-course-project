@@ -1,0 +1,1197 @@
+' Проект классов этапа 3. Шесть самостоятельных представлений в одном файле.
+' Модели соответствуют 18 таблицам и 110 полям текущей sanatorium.public.
+' Предметные модели реализованы в backend/common-model; остальные классы — проект.
+
+@startuml classDiagram
+title ИС «Санаторий для животных» — общая архитектура классов
+top to bottom direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam classBackgroundColor #EFF6FF
+skinparam packageBackgroundColor #F8FAFC
+skinparam ArrowColor #526175
+skinparam nodesep 35
+skinparam ranksep 55
+hide empty members
+
+package "Auth & User Service" {
+  class AuthController <<Controller>> {
+    + login(request: TelegramLoginRequest): AuthResponse
+  }
+  class AuthService <<Service>> {
+    + login(request: TelegramLoginRequest): AuthResponse
+  }
+  class UserRepository <<Repository>> {
+    + findByTelegramId(id: long): Optional<User>
+  }
+  class TelegramLoginVerifier <<Adapter>> {
+    + verify(proof: String): TelegramIdentity
+  }
+  AuthController --> AuthService
+  AuthService --> UserRepository
+  AuthService --> TelegramLoginVerifier
+}
+
+package "Booking Service" {
+  class BookingController <<Controller>> {
+    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
+    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
+  }
+  class BookingService <<Service>> {
+    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
+    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
+    + cancel(actor: UserPrincipal, id: int): void
+  }
+  class BookingRepository <<Repository>> {
+    + findById(id: int): Optional<Booking>
+    + recalculateTotal(id: int): void
+    + checkOut(id: int): void
+  }
+  class BookingStateMachine <<Spring StateMachine>> {
+    + check(booking: Booking, event: BookingEvent): void
+    + synchronize(saved: Booking): void
+  }
+  class PaymentClient <<REST client>> {
+    + cancelPending(bookingId: int): void
+  }
+  BookingController --> BookingService
+  BookingService --> BookingRepository
+  BookingService --> BookingStateMachine
+  BookingService --> PaymentClient
+}
+
+package "Medical Service" {
+  class MedicalController <<Controller>> {
+    + getHistory(actor: UserPrincipal, petId: int): JsonNode
+    + getVeterinarians(): List<VetView>
+  }
+  class MedicalService <<Service>> {
+    + getHistory(actor: UserPrincipal, petId: int): JsonNode
+    + verifyCard(actor: UserPrincipal, id: int, status: VerificationStatus): void
+  }
+  class MedicalRepository <<Repository>> {
+    + getPetMedicalHistory(petId: int): JsonNode
+    + getPendingCards(): List<PendingCardView>
+  }
+  class FileService <<Service>> {
+    + uploadMedicalCard(actor: UserPrincipal, cardId: int, file: UploadFile): StoredFile
+    + download(actor: UserPrincipal, fileId: int): InputStream
+  }
+  MedicalController --> MedicalService
+  MedicalService --> MedicalRepository
+}
+
+package "Payment Service" {
+  class PaymentController <<Controller>> {
+    + pay(actor: UserPrincipal, request: PayRequest): PaymentResult
+    + cancelPending(bookingId: int): void
+  }
+  class PaymentService <<Service>> {
+    + pay(actor: UserPrincipal, request: PayRequest): PaymentResult
+    + getHistory(actor: UserPrincipal, filter: PaymentFilter): List<Payment>
+  }
+  class PaymentRepository <<Repository>> {
+    + insert(payment: Payment): Payment
+    + saveBankResult(payment: Payment): void
+  }
+  class MockBankApi <<Mock>> {
+    + pay(request: BankPaymentRequest): BankResponse
+  }
+  class PaymentStateMachine <<Spring StateMachine>> {
+    + check(payment: Payment, event: PaymentEvent): void
+    + synchronize(saved: Payment): void
+  }
+  class DocumentService <<Service>> {
+    + generateReceipt(paymentId: int): BookingDocument
+  }
+  PaymentController --> PaymentService
+  PaymentService --> PaymentRepository
+  PaymentService --> MockBankApi
+  PaymentService --> PaymentStateMachine
+  PaymentService --> DocumentService
+}
+
+package "Общие типы инфраструктуры · экземпляры в каждом JVM" {
+  class JdbcTemplate <<Spring JDBC>>
+  class DataSource <<sanatorium.public>>
+  class AccessPolicy {
+    + requireRole(actor: UserPrincipal, roles: Set<UserRole>): void
+    + requireOwnerOrStaff(actor: UserPrincipal, ownerId: int): void
+  }
+  interface ObjectStorage {
+    + put(file: UploadFile): StoredObject
+    + get(bucket: String, key: String): InputStream
+    + delete(bucket: String, key: String): void
+  }
+  class S3ObjectStorage <<SeaweedFS adapter>>
+  JdbcTemplate --> DataSource
+  S3ObjectStorage ..|> ObjectStorage
+}
+
+UserRepository --> JdbcTemplate
+BookingRepository --> JdbcTemplate
+MedicalRepository --> JdbcTemplate
+PaymentRepository --> JdbcTemplate
+BookingService --> AccessPolicy
+MedicalService --> AccessPolicy
+PaymentService --> AccessPolicy
+FileService --> ObjectStorage
+DocumentService --> ObjectStorage
+PaymentClient ..> PaymentController : REST
+AuthController -[hidden]right-> BookingController
+BookingController -[hidden]right-> MedicalController
+MedicalController -[hidden]right-> PaymentController
+
+note bottom of BookingRepository
+  CALL recalculate_booking_total(id)
+  CALL check_out_booking(id)
+end note
+note bottom of PaymentRepository
+  Запись SUCCEEDED вызывает триггер подтверждения брони.
+  Сервис перечитывает статус; StateMachine синхронизируется с БД.
+end note
+@enduml
+
+@startuml classDomain
+title Предметная модель — соответствие таблицам PostgreSQL
+left to right direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #EFF6FF
+skinparam ArrowColor #526175
+skinparam nodesep 35
+skinparam ranksep 60
+hide empty methods
+
+class User <<users>> {
+  - userId: Integer
+  - fullName: String
+  - email: String
+  - phone: String
+  - role: UserRole
+  - isBanned: boolean
+  - telegramId: Long [0..1]
+}
+class Pet <<pets>> {
+  - petId: Integer
+  - ownerId: Integer
+  - name: String
+  - species: String
+  - breed: String [0..1]
+  - gender: String [0..1]
+  - characteristics: String [0..1]
+  - birthday: LocalDate [0..1]
+}
+class RoomCategory <<room_categories>> {
+  - categoryId: Integer
+  - name: String
+  - pricePerDay: BigDecimal
+}
+class Room <<rooms>> {
+  - roomId: Integer
+  - categoryId: Integer
+  - roomNumber: String
+  - isAvailable: boolean
+}
+class Booking <<bookings>> {
+  - bookingId: Integer
+  - petId: Integer
+  - roomId: Integer
+  - startDate: LocalDate
+  - endDate: LocalDate
+  - status: BookingStatus
+  - roomPricePerDay: BigDecimal
+  - totalAmount: BigDecimal
+  - timePay: OffsetDateTime
+  - discountPercent: BigDecimal
+}
+class AdditionalService <<services>> {
+  - serviceId: Integer
+  - name: String
+  - price: BigDecimal
+}
+class BookingServiceItem <<booking_services>> {
+  - bookingServiceId: Integer
+  - bookingId: Integer
+  - serviceId: Integer
+  - quantity: int
+  - unitPrice: BigDecimal
+}
+class MedicalCard <<pet_medical_cards>> {
+  - cardId: Integer
+  - petId: Integer
+  - allergies: String [0..1]
+  - verStatus: VerificationStatus
+}
+class DailyReport <<daily_reports>> {
+  - reportId: Integer
+  - bookingId: Integer
+  - staffId: Integer
+  - actStatus: String
+  - reportText: String [0..1]
+  - reportDate: LocalDate
+  - createdAt: OffsetDateTime
+}
+class StoredFile <<files>> {
+  - fileId: Integer
+  - cardId: Integer [0..1]
+  - reportId: Integer [0..1]
+  - type: String
+  - bucket: String
+  - s3ObjectKey: String
+  - originalName: String [0..1]
+  - sizeBytes: Long [0..1]
+  - createdAt: OffsetDateTime
+}
+class Payment <<payments>> {
+  - paymentId: Integer
+  - bookingId: Integer
+  - amount: BigDecimal
+  - currency: String
+  - status: PaymentStatus
+  - idemKey: String
+  - providerPaymentId: String [0..1]
+  - createdAt: OffsetDateTime
+  - paidAt: OffsetDateTime [0..1]
+}
+class VetProfile <<vet_profiles>> {
+  - userId: Integer
+  - specialization: String
+  - experienceYears: int
+  - biography: String [0..1]
+  - rating: BigDecimal [0..1]
+  - isActive: boolean
+}
+class Appointment <<appointments>> {
+  - appointmentId: Integer
+  - petId: Integer
+  - staffId: Integer
+  - serviceId: Integer
+  - startsAt: OffsetDateTime
+  - endsAt: OffsetDateTime
+}
+class PetLocation <<pet_locations>> {
+  - locationId: Integer
+  - name: String
+}
+class PetActivity <<pet_activity_history>> {
+  - activityId: Integer
+  - bookingId: Integer
+  - locationId: Integer
+  - recordedBy: Integer
+  - activityType: ActivityType
+  - occurredAt: OffsetDateTime
+  - notes: String [0..1]
+  - createdAt: OffsetDateTime
+}
+class FeedingRecord <<feeding_records>> {
+  - activityId: Integer
+  - foodDescription: String
+  - grams: BigDecimal
+}
+class PromoCode <<promo_codes>> {
+  - promoId: Integer
+  - code: String
+  - discountPercent: BigDecimal
+  - isActive: boolean
+}
+class BookingDocument <<booking_documents>> {
+  - documentId: Integer
+  - bookingId: Integer
+  - paymentId: Integer [0..1]
+  - documentType: DocumentType
+  - documentNumber: String
+  - issuedAt: OffsetDateTime
+  - mimeType: String
+  - bucket: String
+  - s3ObjectKey: String
+  - originalName: String [0..1]
+  - sizeBytes: Long [0..1]
+  - createdAt: OffsetDateTime
+}
+
+enum UserRole {
+  OWNER
+  VET
+  STAFF
+  ADMIN
+}
+enum BookingStatus {
+  AWAITING_PAYMENT
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+enum PaymentStatus {
+  CREATING
+  PENDING
+  CANCEL_REQUESTED
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+enum ActivityType {
+  IN_ROOM
+  WALK
+  FEEDING
+  VET_VISIT
+  PROCEDURE
+  PLAY
+  OTHER
+}
+enum DocumentType {
+  CONTRACT
+  ACT
+  RECEIPT
+}
+
+User "1" -- "0..*" Pet : ownerId
+RoomCategory "1" -- "0..*" Room : categoryId
+Pet "1" -- "0..*" Booking : petId
+Room "1" -- "0..*" Booking : roomId
+Booking "1" *-- "0..*" BookingServiceItem : bookingId
+AdditionalService "1" -- "0..*" BookingServiceItem : serviceId
+Pet "1" -- "0..1" MedicalCard : petId
+Booking "1" -- "0..*" DailyReport : bookingId
+User "1" -- "0..*" DailyReport : staffId
+MedicalCard "0..1" -- "0..*" StoredFile : cardId
+DailyReport "0..1" -- "0..*" StoredFile : reportId
+Booking "1" -- "0..*" Payment : bookingId
+User "1" -- "0..1" VetProfile : userId
+Pet "1" -- "0..*" Appointment : petId
+User "1" -- "0..*" Appointment : staffId
+AdditionalService "1" -- "0..*" Appointment : serviceId
+Booking "1" -- "0..*" PetActivity : bookingId
+PetLocation "1" -- "0..*" PetActivity : locationId
+User "1" -- "0..*" PetActivity : recordedBy
+PetActivity "1" -- "0..1" FeedingRecord : activityId
+Booking "1" -- "0..*" BookingDocument : bookingId
+Payment "0..1" -- "0..*" BookingDocument : paymentId + bookingId
+Booking ..> PromoCode : снимок discountPercent
+User ..> UserRole
+Booking ..> BookingStatus
+Payment ..> PaymentStatus
+MedicalCard ..> VerificationStatus
+PetActivity ..> ActivityType
+BookingDocument ..> DocumentType
+
+note bottom of StoredFile
+  cardId XOR reportId
+end note
+note bottom of BookingServiceItem
+  PK: bookingServiceId
+  UNIQUE: bookingId + serviceId
+end note
+note bottom of BookingDocument
+  Для RECEIPT paymentId обязателен.
+  Платёж относится к той же брони.
+end note
+@enduml
+
+@startuml classAuth
+title Auth & User Service — классы трёх уровней и Telegram-вход
+top to bottom direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam classBackgroundColor #EFF6FF
+skinparam ArrowColor #526175
+skinparam nodesep 35
+skinparam ranksep 50
+hide empty members
+
+package "Controller" {
+  class AuthController {
+    - authService: AuthService
+    + login(request: TelegramLoginRequest): AuthResponse
+  }
+  class UserController {
+    - userService: UserService
+    + getMe(actor: UserPrincipal): User
+    + updateContacts(actor: UserPrincipal, request: ContactRequest): User
+    + setBan(actor: UserPrincipal, userId: int, banned: boolean): void
+  }
+}
+package "Service" {
+  class AuthService {
+    - users: UserRepository
+    - telegram: TelegramVerifier
+    - tokens: TokenService
+    + login(request: TelegramLoginRequest): AuthResponse
+  }
+  class UserService {
+    - users: UserRepository
+    - access: AccessPolicy
+    + getMe(actor: UserPrincipal): User
+    + updateContacts(actor: UserPrincipal, request: ContactRequest): User
+    + setBan(actor: UserPrincipal, userId: int, banned: boolean): void
+  }
+}
+package "Repository" {
+  class UserRepository {
+    - jdbc: JdbcTemplate
+    + findById(id: int): Optional<User>
+    + findByTelegramId(id: long): Optional<User>
+    + insert(identity: TelegramIdentity, profile: ContactRequest): User
+    + updateContacts(id: int, request: ContactRequest): User
+    + setBan(id: int, banned: boolean): void
+  }
+}
+package "Аутентификация и авторизация" {
+  interface TelegramVerifier {
+    + verify(proof: String): TelegramIdentity
+  }
+  class TelegramLoginVerifier {
+    + verify(proof: String): TelegramIdentity
+  }
+  class TokenService {
+    + issue(user: User): String
+    + verify(token: String): UserPrincipal
+  }
+  class JwtAuthenticationFilter <<Spring Security>> {
+    + authenticate(token: String): UserPrincipal
+  }
+  class AccessPolicy {
+    + requireRole(actor: UserPrincipal, roles: Set<UserRole>): void
+    + requireOwnerOrStaff(actor: UserPrincipal, ownerId: int): void
+  }
+  class UserPrincipal <<Security context>> {
+    + userId: int
+    + role: UserRole
+  }
+}
+package "DTO" {
+  class TelegramLoginRequest {
+    + proof: String
+    + profile: ContactRequest [0..1]
+  }
+  class ContactRequest {
+    + fullName: String
+    + email: String
+    + phone: String
+  }
+  class TelegramIdentity {
+    + telegramId: long
+    + displayName: String
+  }
+  class AuthResponse {
+    + registrationRequired: boolean
+    + accessToken: String [0..1]
+  }
+}
+AuthController --> AuthService
+UserController --> UserService
+AuthService --> UserRepository
+UserService --> UserRepository
+UserService --> AccessPolicy
+AuthService --> TelegramVerifier
+TelegramLoginVerifier ..|> TelegramVerifier
+AuthService --> TokenService
+JwtAuthenticationFilter --> TokenService
+JwtAuthenticationFilter ..> UserPrincipal
+AuthService ..> TelegramIdentity
+AuthService ..> AuthResponse
+TelegramLoginRequest --> ContactRequest
+
+note bottom of AuthService
+  Сначала проверяется подтверждение Telegram.
+  Новый пользователь создаётся с ролью OWNER после заполнения контактов.
+  Без контактов: registrationRequired = true, токен доступа не выдаётся.
+end note
+@enduml
+
+@startuml classBooking
+title Booking Service — бронирования, питомцы и каталог
+top to bottom direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam classBackgroundColor #EFF6FF
+skinparam ArrowColor #526175
+skinparam nodesep 35
+skinparam ranksep 50
+hide empty members
+
+package "Controller" {
+  class BookingController {
+    - bookings: BookingService
+    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
+    + getMine(actor: UserPrincipal): List<Booking>
+    + getById(actor: UserPrincipal, id: int): Booking
+    + changeDates(actor: UserPrincipal, id: int, dates: StayDates): Booking
+    + setService(actor: UserPrincipal, id: int, item: ServiceSelection): Booking
+    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
+    + cancel(actor: UserPrincipal, id: int): void
+    + checkIn(actor: UserPrincipal, id: int): void
+    + checkOut(actor: UserPrincipal, id: int): void
+  }
+  class PetController {
+    - pets: PetService
+    + getMine(actor: UserPrincipal): List<Pet>
+    + save(actor: UserPrincipal, request: PetRequest): Pet
+  }
+  class CatalogController {
+    - catalog: CatalogService
+    + getRooms(): List<Room>
+    + getCategories(): List<RoomCategory>
+    + getServices(): List<AdditionalService>
+    + findAvailable(dates: StayDates): List<Room>
+    + saveRoom(actor: UserPrincipal, room: Room): Room
+    + saveCategory(actor: UserPrincipal, category: RoomCategory): RoomCategory
+    + saveService(actor: UserPrincipal, service: AdditionalService): AdditionalService
+  }
+}
+package "Service" {
+  class BookingService {
+    - bookings: BookingRepository
+    - pets: PetRepository
+    - catalog: CatalogRepository
+    - states: BookingStateMachine
+    - payments: PaymentClient
+    - access: AccessPolicy
+    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
+    + getMine(actor: UserPrincipal): List<Booking>
+    + getById(actor: UserPrincipal, id: int): Booking
+    + changeDates(actor: UserPrincipal, id: int, dates: StayDates): Booking
+    + setService(actor: UserPrincipal, id: int, item: ServiceSelection): Booking
+    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
+    + cancel(actor: UserPrincipal, id: int): void
+    + checkIn(actor: UserPrincipal, id: int): void
+    + checkOut(actor: UserPrincipal, id: int): void
+    + expireUnpaid(): void
+  }
+  class PetService {
+    - pets: PetRepository
+    - access: AccessPolicy
+    + getMine(actor: UserPrincipal): List<Pet>
+    + save(actor: UserPrincipal, request: PetRequest): Pet
+  }
+  class CatalogService {
+    - catalog: CatalogRepository
+    - bookings: BookingRepository
+    - access: AccessPolicy
+    + getRooms(): List<Room>
+    + getCategories(): List<RoomCategory>
+    + getServices(): List<AdditionalService>
+    + findAvailable(dates: StayDates): List<Room>
+    + saveRoom(actor: UserPrincipal, room: Room): Room
+    + saveCategory(actor: UserPrincipal, category: RoomCategory): RoomCategory
+    + saveService(actor: UserPrincipal, service: AdditionalService): AdditionalService
+  }
+  class BookingStateMachine {
+    - factory: StateMachineFactory<BookingStatus, BookingEvent>
+    + check(booking: Booking, event: BookingEvent): void
+    + synchronize(saved: Booking): void
+  }
+  class BookingExpirationJob <<Scheduler>> {
+    + run(): void
+  }
+}
+package "Repository" {
+  class BookingRepository {
+    - jdbc: JdbcTemplate
+    + findById(id: int): Optional<Booking>
+    + findByOwner(ownerId: int): List<Booking>
+    + insert(booking: Booking): Booking
+    + updateDates(id: int, dates: StayDates): void
+    + setService(id: int, item: BookingServiceItem): void
+    + deleteService(id: int, serviceId: int): void
+    + setDiscount(id: int, percent: BigDecimal): void
+    + updateStatusIfCurrent(id: int, expected: BookingStatus, target: BookingStatus): boolean
+    + recalculateTotal(id: int): void
+    + checkOut(id: int): void
+    + expireBookings(): void
+  }
+  class PetRepository {
+    - jdbc: JdbcTemplate
+    + findById(id: int): Optional<Pet>
+    + findByOwner(ownerId: int): List<Pet>
+    + save(ownerId: int, request: PetRequest): Pet
+  }
+  class CatalogRepository {
+    - jdbc: JdbcTemplate
+    + findRooms(): List<Room>
+    + findCategories(): List<RoomCategory>
+    + findServices(): List<AdditionalService>
+    + findAvailable(dates: StayDates): List<Room>
+    + findRoomPrice(id: int): BigDecimal
+    + findServicePrice(id: int): BigDecimal
+    + findActivePromo(code: String): Optional<PromoCode>
+    + saveRoom(room: Room): Room
+    + saveCategory(category: RoomCategory): RoomCategory
+    + saveService(service: AdditionalService): AdditionalService
+  }
+}
+class PaymentClient <<REST client>> {
+  + cancelPending(bookingId: int): void
+}
+package "DTO и события" {
+  class CreateBookingRequest {
+    + petId: int
+    + roomId: int
+    + dates: StayDates
+    + services: List<ServiceSelection>
+  }
+  class StayDates {
+    + startDate: LocalDate
+    + endDate: LocalDate
+  }
+  class ServiceSelection {
+    + serviceId: int
+    + quantity: int
+  }
+  class PetRequest {
+    + petId: Integer [0..1]
+    + name: String
+    + species: String
+    + breed: String [0..1]
+    + gender: String [0..1]
+    + characteristics: String [0..1]
+    + birthday: LocalDate [0..1]
+  }
+  enum BookingEvent {
+    CANCEL
+    CHECK_IN
+    CHECK_OUT
+    EXPIRE
+  }
+}
+BookingController --> BookingService
+PetController --> PetService
+CatalogController --> CatalogService
+BookingService --> BookingRepository
+BookingService --> PetRepository
+BookingService --> CatalogRepository
+PetService --> PetRepository
+CatalogService --> CatalogRepository
+CatalogService --> BookingRepository : expireBookings
+BookingService --> BookingStateMachine
+BookingService --> PaymentClient
+BookingExpirationJob --> BookingService
+CreateBookingRequest --> StayDates
+CreateBookingRequest --> ServiceSelection
+BookingStateMachine ..> BookingEvent
+
+note bottom of BookingRepository
+  recalculateTotal → CALL recalculate_booking_total(id)
+  checkOut → CALL check_out_booking(id)
+  expireBookings → CALL expire_bookings()
+end note
+note bottom of BookingService
+  Методы изменения — транзакции Spring.
+  Цены и скидка берутся на сервере; пересчёт выполняется в БД.
+  После записи статус перечитывается и передаётся StateMachine.
+  Пересчёт и изменение дат — для AWAITING_PAYMENT без успешной оплаты.
+end note
+@enduml
+
+@startuml classMedical
+title Medical Service — медкарты, события, приёмы и файлы
+top to bottom direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam classBackgroundColor #EFF6FF
+skinparam ArrowColor #526175
+skinparam nodesep 35
+skinparam ranksep 50
+hide empty members
+
+package "Controller" {
+  class MedicalController {
+    - medical: MedicalService
+    + saveCard(actor: UserPrincipal, request: MedicalCardRequest): MedicalCard
+    + getPendingCards(actor: UserPrincipal): List<PendingCardView>
+    + verifyCard(actor: UserPrincipal, id: int, status: VerificationStatus): void
+    + addReport(actor: UserPrincipal, request: ReportRequest): DailyReport
+    + getHistory(actor: UserPrincipal, petId: int): JsonNode
+    + getVeterinarians(): List<VetView>
+    + saveVeterinarian(actor: UserPrincipal, profile: VetProfile): VetProfile
+  }
+  class ActivityController {
+    - activities: ActivityService
+    + recordEvent(actor: UserPrincipal, request: ActivityRequest): PetActivity
+    + recordFeeding(actor: UserPrincipal, request: FeedingRequest): FeedingRecord
+    + getTimeline(actor: UserPrincipal, petId: int, day: LocalDate): List<ActivityEntry>
+    + getCurrent(actor: UserPrincipal, petId: int): Optional<PetActivity>
+    + getLocations(): List<PetLocation>
+  }
+  class AppointmentController {
+    - appointments: AppointmentService
+    + book(actor: UserPrincipal, request: AppointmentRequest): Appointment
+    + reschedule(actor: UserPrincipal, id: int, starts: OffsetDateTime, ends: OffsetDateTime): Appointment
+    + cancel(actor: UserPrincipal, id: int): void
+    + getMine(actor: UserPrincipal): List<Appointment>
+    + getFreeSlots(staffId: int, day: LocalDate, durationMinutes: int): List<TimeSlot>
+  }
+  class FileController {
+    - files: FileService
+    + uploadMedicalCard(actor: UserPrincipal, cardId: int, file: UploadFile): StoredFile
+    + uploadReportMedia(actor: UserPrincipal, reportId: int, file: UploadFile): StoredFile
+    + getPetFiles(actor: UserPrincipal, petId: int): List<StoredFile>
+    + download(actor: UserPrincipal, fileId: int): InputStream
+  }
+}
+package "Service" {
+  class MedicalService {
+    - medical: MedicalRepository
+    - access: AccessPolicy
+    + saveCard(actor: UserPrincipal, request: MedicalCardRequest): MedicalCard
+    + getPendingCards(actor: UserPrincipal): List<PendingCardView>
+    + verifyCard(actor: UserPrincipal, id: int, status: VerificationStatus): void
+    + addReport(actor: UserPrincipal, request: ReportRequest): DailyReport
+    + getHistory(actor: UserPrincipal, petId: int): JsonNode
+    + getVeterinarians(): List<VetView>
+    + saveVeterinarian(actor: UserPrincipal, profile: VetProfile): VetProfile
+  }
+  class ActivityService {
+    - activities: ActivityRepository
+    - access: AccessPolicy
+    + recordEvent(actor: UserPrincipal, request: ActivityRequest): PetActivity
+    + recordFeeding(actor: UserPrincipal, request: FeedingRequest): FeedingRecord
+    + getTimeline(actor: UserPrincipal, petId: int, day: LocalDate): List<ActivityEntry>
+    + getCurrent(actor: UserPrincipal, petId: int): Optional<PetActivity>
+    + getLocations(): List<PetLocation>
+  }
+  class AppointmentService {
+    - appointments: AppointmentRepository
+    - access: AccessPolicy
+    - workingHours: Map<DayOfWeek, LocalTime[]>
+    + book(actor: UserPrincipal, request: AppointmentRequest): Appointment
+    + reschedule(actor: UserPrincipal, id: int, starts: OffsetDateTime, ends: OffsetDateTime): Appointment
+    + cancel(actor: UserPrincipal, id: int): void
+    + getMine(actor: UserPrincipal): List<Appointment>
+    + getFreeSlots(staffId: int, day: LocalDate, durationMinutes: int): List<TimeSlot>
+  }
+  class FileService {
+    - files: FileRepository
+    - storage: ObjectStorage
+    - docx: DocxValidator
+    - access: AccessPolicy
+    + uploadMedicalCard(actor: UserPrincipal, cardId: int, file: UploadFile): StoredFile
+    + uploadReportMedia(actor: UserPrincipal, reportId: int, file: UploadFile): StoredFile
+    + getPetFiles(actor: UserPrincipal, petId: int): List<StoredFile>
+    + download(actor: UserPrincipal, fileId: int): InputStream
+  }
+}
+package "Repository" {
+  class MedicalRepository {
+    - jdbc: JdbcTemplate
+    + findPetOwner(petId: int): int
+    + saveCard(request: MedicalCardRequest): MedicalCard
+    + getPendingCards(): List<PendingCardView>
+    + setVerification(id: int, status: VerificationStatus): void
+    + insertReport(staffId: int, request: ReportRequest): DailyReport
+    + getPetMedicalHistory(petId: int): JsonNode
+    + findVeterinarians(): List<VetView>
+    + findUserRole(userId: int): UserRole
+    + saveVeterinarian(profile: VetProfile): VetProfile
+  }
+  class ActivityRepository {
+    - jdbc: JdbcTemplate
+    + findBookingOwner(bookingId: int): int
+    + findPetOwner(petId: int): int
+    + findLocations(): List<PetLocation>
+    + findLocationByName(name: String): Optional<PetLocation>
+    + insertEvent(staffId: int, request: ActivityRequest): PetActivity
+    + insertFeeding(record: FeedingRecord): FeedingRecord
+    + findTimeline(petId: int, from: OffsetDateTime, to: OffsetDateTime): List<ActivityEntry>
+    + findCurrent(petId: int): Optional<PetActivity>
+  }
+  class AppointmentRepository {
+    - jdbc: JdbcTemplate
+    + findById(id: int): Optional<Appointment>
+    + findByOwner(ownerId: int): List<Appointment>
+    + findPetOwner(petId: int): int
+    + findStaffRole(staffId: int): UserRole
+    + findByStaff(staffId: int, day: LocalDate): List<Appointment>
+    + insert(request: AppointmentRequest): Appointment
+    + updateTime(id: int, starts: OffsetDateTime, ends: OffsetDateTime): Appointment
+    + delete(id: int): void
+  }
+  class FileRepository {
+    - jdbc: JdbcTemplate
+    + findById(id: int): Optional<StoredFile>
+    + findPetOwner(petId: int): int
+    + findOwnerByCard(cardId: int): int
+    + findOwnerByReport(reportId: int): int
+    + findOwnerByFile(fileId: int): int
+    + getPetFiles(petId: int): List<StoredFile>
+    + insertForCard(cardId: int, object: StoredObject): StoredFile
+    + insertForReport(reportId: int, object: StoredObject): StoredFile
+  }
+}
+package "Файловая интеграция" {
+  interface ObjectStorage {
+    + put(file: UploadFile): StoredObject
+    + get(bucket: String, key: String): InputStream
+    + delete(bucket: String, key: String): void
+  }
+  class S3ObjectStorage <<SeaweedFS adapter>> {
+    + put(file: UploadFile): StoredObject
+    + get(bucket: String, key: String): InputStream
+    + delete(bucket: String, key: String): void
+  }
+  class DocxValidator {
+    + validate(file: UploadFile): void
+  }
+  class UploadFile <<Transient>> {
+    + originalName: String
+    + mimeType: String
+    + sizeBytes: long
+    + content: InputStream
+  }
+  class StoredObject <<DTO>> {
+    + bucket: String
+    + key: String
+    + mimeType: String
+    + originalName: String
+    + sizeBytes: long
+  }
+}
+package "DTO" {
+  class MedicalCardRequest {
+    + petId: int
+    + allergies: String [0..1]
+  }
+  class ReportRequest {
+    + bookingId: int
+    + actStatus: String
+    + reportText: String [0..1]
+    + reportDate: LocalDate
+  }
+  class ActivityRequest {
+    + bookingId: int
+    + locationId: int
+    + activityType: ActivityType
+    + occurredAt: OffsetDateTime
+    + notes: String [0..1]
+  }
+  class FeedingRequest {
+    + bookingId: int
+    + locationId: int
+    + occurredAt: OffsetDateTime
+    + foodDescription: String
+    + grams: BigDecimal
+  }
+  class AppointmentRequest {
+    + petId: int
+    + staffId: int
+    + serviceId: int
+    + startsAt: OffsetDateTime
+    + endsAt: OffsetDateTime
+  }
+  class TimeSlot {
+    + startsAt: OffsetDateTime
+    + endsAt: OffsetDateTime
+  }
+  class ActivityEntry {
+    + activity: PetActivity
+    + locationName: String
+    + feeding: FeedingRecord [0..1]
+  }
+  class PendingCardView {
+    + cardId: int
+    + petId: int
+    + petName: String
+    + species: String
+    + ownerId: int
+    + ownerName: String
+    + allergies: String [0..1]
+    + verStatus: VerificationStatus
+  }
+  class VetView {
+    + userId: int
+    + fullName: String
+    + specialization: String
+    + experienceYears: int
+    + biography: String [0..1]
+    + rating: BigDecimal [0..1]
+  }
+}
+MedicalController --> MedicalService
+ActivityController --> ActivityService
+AppointmentController --> AppointmentService
+FileController --> FileService
+MedicalService --> MedicalRepository
+ActivityService --> ActivityRepository
+AppointmentService --> AppointmentRepository
+FileService --> FileRepository
+FileService --> ObjectStorage
+S3ObjectStorage ..|> ObjectStorage
+FileService --> DocxValidator
+ActivityService ..> FeedingRequest
+AppointmentService ..> AppointmentRequest
+AppointmentService ..> TimeSlot
+MedicalService ..> MedicalCardRequest
+MedicalService ..> ReportRequest
+MedicalRepository ..> PendingCardView
+MedicalRepository ..> VetView
+ActivityRepository ..> ActivityEntry
+FileService ..> UploadFile
+ObjectStorage ..> StoredObject
+
+' Фиксируем одинаковый порядок колонок трёх уровней и компактную сетку DTO.
+MedicalController -[hidden]right-> ActivityController
+ActivityController -[hidden]right-> AppointmentController
+AppointmentController -[hidden]right-> FileController
+MedicalService -[hidden]right-> ActivityService
+ActivityService -[hidden]right-> AppointmentService
+AppointmentService -[hidden]right-> FileService
+MedicalRepository -[hidden]right-> ActivityRepository
+ActivityRepository -[hidden]right-> AppointmentRepository
+AppointmentRepository -[hidden]right-> FileRepository
+MedicalCardRequest -[hidden]right-> ReportRequest
+ReportRequest -[hidden]right-> ActivityRequest
+MedicalCardRequest -[hidden]down-> FeedingRequest
+FeedingRequest -[hidden]right-> AppointmentRequest
+AppointmentRequest -[hidden]right-> TimeSlot
+FeedingRequest -[hidden]down-> ActivityEntry
+ActivityEntry -[hidden]right-> PendingCardView
+PendingCardView -[hidden]right-> VetView
+FileRepository -[hidden]down-> ObjectStorage
+
+note bottom of MedicalRepository
+  getPendingCards → SELECT * FROM get_pending_medical_cards()
+  getPetMedicalHistory → SELECT get_pet_medical_history(petId)
+end note
+note bottom of FileRepository
+  getPetFiles → SELECT * FROM get_pet_files(petId)
+end note
+note bottom of FileService
+  Медкарта: готовый DOCX, отредактированный персоналом вне системы.
+  При сбое записи метаданных загруженный объект удаляется из S3.
+end note
+note bottom of ActivityService
+  Кормление: событие FEEDING и его детали записываются одной транзакцией.
+end note
+note bottom of AppointmentRepository
+  EXCLUDE защищает интервалы специалиста и питомца.
+  Отмена записи — DELETE, перенос — UPDATE времени.
+end note
+@enduml
+
+@startuml classPayment
+title Payment Service — платёжные попытки, банковский mock и документы
+top to bottom direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam classBackgroundColor #EFF6FF
+skinparam ArrowColor #526175
+skinparam nodesep 35
+skinparam ranksep 50
+hide empty members
+
+package "Controller" {
+  class PaymentController {
+    - payments: PaymentService
+    + pay(actor: UserPrincipal, request: PayRequest): PaymentResult
+    + getHistory(actor: UserPrincipal, filter: PaymentFilter): List<Payment>
+    + getStatus(actor: UserPrincipal, id: int): Payment
+    + cancelPending(bookingId: int): void
+  }
+  class DocumentController {
+    - documents: DocumentService
+    + getByBooking(actor: UserPrincipal, bookingId: int): List<BookingDocument>
+    + download(actor: UserPrincipal, documentId: int): InputStream
+    + createContract(actor: UserPrincipal, bookingId: int): BookingDocument
+    + createAct(actor: UserPrincipal, bookingId: int): BookingDocument
+  }
+}
+package "Service" {
+  class PaymentService {
+    - payments: PaymentRepository
+    - bank: BankApi
+    - states: PaymentStateMachine
+    - documents: DocumentService
+    - access: AccessPolicy
+    + pay(actor: UserPrincipal, request: PayRequest): PaymentResult
+    + getHistory(actor: UserPrincipal, filter: PaymentFilter): List<Payment>
+    + getStatus(actor: UserPrincipal, id: int): Payment
+    + cancelPending(bookingId: int): void
+    + reconcile(paymentId: int): void
+    - createAttempt(request: PayRequest): Payment
+    - recordBankResult(id: int, response: BankResponse): Payment
+  }
+  class PaymentStateMachine {
+    - factory: StateMachineFactory<PaymentStatus, PaymentEvent>
+    + check(payment: Payment, event: PaymentEvent): void
+    + synchronize(saved: Payment): void
+  }
+  class DocumentService {
+    - documents: DocumentRepository
+    - storage: ObjectStorage
+    - renderer: DocumentRenderer
+    - access: AccessPolicy
+    + generateReceipt(paymentId: int): BookingDocument
+    + createContract(actor: UserPrincipal, bookingId: int): BookingDocument
+    + createAct(actor: UserPrincipal, bookingId: int): BookingDocument
+    + getByBooking(actor: UserPrincipal, bookingId: int): List<BookingDocument>
+    + download(actor: UserPrincipal, documentId: int): InputStream
+  }
+}
+package "Repository" {
+  class PaymentRepository {
+    - jdbc: JdbcTemplate
+    + findById(id: int): Optional<Payment>
+    + findByIdemKey(key: String): Optional<Payment>
+    + getPayments(filter: PaymentFilter): List<Payment>
+    + findBookingForUpdate(id: int): Booking
+    + findBooking(id: int): Optional<Booking>
+    + findBookingOwner(id: int): int
+    + findPendingByBooking(id: int): List<Payment>
+    + insert(payment: Payment): Payment
+    + saveBankResult(payment: Payment): void
+  }
+  class DocumentRepository {
+    - jdbc: JdbcTemplate
+    + findById(id: int): Optional<BookingDocument>
+    + findByBooking(id: int): List<BookingDocument>
+    + findReceiptByPayment(id: int): Optional<BookingDocument>
+    + findBooking(id: int): Booking
+    + findPayment(id: int): Payment
+    + findBookingOwner(id: int): int
+    + insert(document: BookingDocument): BookingDocument
+  }
+}
+package "Банковская интеграция" {
+  interface BankApi {
+    + pay(request: BankPaymentRequest): BankResponse
+    + lookup(idempotencyKey: String): Optional<BankResponse>
+    + cancel(idempotencyKey: String): BankResponse
+  }
+  class MockBankApi <<Mock>> {
+    - luhn: LuhnValidator
+    - results: Map<String, BankResponse>
+    + pay(request: BankPaymentRequest): BankResponse
+    + lookup(idempotencyKey: String): Optional<BankResponse>
+    + cancel(idempotencyKey: String): BankResponse
+    - validateCardFormat(card: CardData): boolean
+  }
+  class LuhnValidator {
+    + isValid(number: String): boolean
+  }
+  class CardData <<Transient request>> {
+    + cardNumber: String
+    + expiryMonth: int
+    + expiryYear: int
+    + cvv: String
+  }
+  class BankPaymentRequest <<Transient request>> {
+    + card: CardData
+    + amount: BigDecimal
+    + currency: String
+    + idempotencyKey: String
+  }
+  class BankResponse <<DTO>> {
+    + httpStatus: int
+    + status: PaymentStatus
+    + transactionId: String [0..1]
+    + errorCode: String [0..1]
+  }
+}
+package "DTO" {
+  class PayRequest <<Transient request>> {
+    + bookingId: int
+    + idempotencyKey: String
+    + card: CardData
+  }
+  class PaymentResult {
+    + paymentId: int
+    + status: PaymentStatus
+    + bookingStatus: BookingStatus
+    + receiptId: Integer [0..1]
+    + errorCode: String [0..1]
+  }
+  class PaymentFilter {
+    + bookingId: Integer [0..1]
+    + status: PaymentStatus [0..1]
+    + createdFrom: OffsetDateTime [0..1]
+    + createdTo: OffsetDateTime [0..1]
+    + limit: int
+    + offset: int
+  }
+  enum PaymentEvent {
+    BANK_SUCCEEDED
+    BANK_FAILED
+    REQUEST_CANCEL
+    BANK_CANCELLED
+  }
+}
+interface DocumentRenderer {
+  + render(type: DocumentType, booking: Booking, payment: Payment [0..1]): UploadFile
+}
+class PdfDocumentRenderer {
+  + render(type: DocumentType, booking: Booking, payment: Payment [0..1]): UploadFile
+}
+interface ObjectStorage {
+  + put(file: UploadFile): StoredObject
+  + get(bucket: String, key: String): InputStream
+  + delete(bucket: String, key: String): void
+}
+PaymentController --> PaymentService
+DocumentController --> DocumentService
+PaymentService --> PaymentRepository
+PaymentService --> PaymentStateMachine
+PaymentService --> BankApi
+MockBankApi ..|> BankApi
+MockBankApi --> LuhnValidator
+PaymentService --> DocumentService
+DocumentService --> DocumentRepository
+DocumentService --> DocumentRenderer
+PdfDocumentRenderer ..|> DocumentRenderer
+DocumentService --> ObjectStorage
+PayRequest --> CardData
+BankPaymentRequest --> CardData
+BankApi ..> BankPaymentRequest
+BankApi ..> BankResponse
+PaymentService ..> PaymentResult
+PaymentRepository ..> PaymentFilter
+PaymentStateMachine ..> PaymentEvent
+
+note bottom of PaymentRepository
+  getPayments → SELECT * FROM get_payments(...)
+  saveBankResult → INSERT/UPDATE payments.
+  SUCCEEDED вызывает trg_confirm_booking_after_payment.
+  Статус брони перечитывается; Java не подтверждает её повторно.
+end note
+note bottom of PaymentService
+  Сумма берётся из bookings.total_amount; клиент её не задаёт.
+  При скидке 100% сумма платежа и чека — 1 RUB.
+  Создание попытки и запись результата — отдельные транзакции;
+  mock вызывается между ними, повтор использует тот же ключ.
+end note
+note bottom of CardData
+  Номер карты и CVV не сохраняются и не логируются.
+end note
+note bottom of MockBankApi
+  Успешная оплата: HTTP 200 и SUCCEEDED.
+  Ошибка Луна или формата: HTTP 400 и FAILED.
+  CVV/срок проверяются по формату; Лун проверяет только номер.
+end note
+note bottom of DocumentService
+  Чек формируется по сохранённому успешному Payment.
+  Повтор возвращает существующий чек; сумма берётся из Payment.amount.
+end note
+@enduml
