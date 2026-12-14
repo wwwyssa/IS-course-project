@@ -22,7 +22,7 @@ AWAITING_PAYMENT --> EXPIRED : Проверка срока оплаты\n[now >=
 
 CONFIRMED --> CHECKED_IN : Сотрудник оформил заселение\n[наступила дата заезда]
 
-CONFIRMED --> CANCELLED : Запрошена отмена\n[отмена разрешена правилами]\n/ освободить место,\nзапросить возврат по правилам отмены
+CONFIRMED --> CANCELLED : Запрошена отмена\n[до дня заезда]\n/ освободить место,\nсохранить факт успешной оплаты
 
 CHECKED_IN --> COMPLETED : Сотрудник завершил проживание\n/ освободить место
 
@@ -37,6 +37,11 @@ note right of AWAITING_PAYMENT
   Новая попытка разрешена,
   пока бронирование ожидает оплаты
   и срок оплаты не истёк.
+end note
+
+note right of CANCELLED
+  CREATING/PENDING → CANCEL_REQUESTED в общей БД.
+  Банковская отмена и возврат успешной оплаты — Payment Service.
 end note
 
 @enduml

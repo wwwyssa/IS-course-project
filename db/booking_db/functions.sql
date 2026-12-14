@@ -1,6 +1,31 @@
 -- Install unqualified objects into the shared project schema.
 SET search_path = public, pg_catalog;
 
+-- One pricing formula shared by booking persistence and the public quote endpoint.
+CREATE OR REPLACE FUNCTION calculate_booking_amount(
+    p_start DATE, p_end DATE, p_room_price NUMERIC,
+    p_services_total NUMERIC, p_discount NUMERIC
+)
+RETURNS NUMERIC LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE v_total NUMERIC;
+BEGIN
+    IF p_start IS NULL OR p_end IS NULL OR p_end <= p_start
+       OR p_room_price IS NULL OR p_room_price < 0
+       OR p_services_total IS NULL OR p_services_total < 0
+       OR p_discount IS NULL OR p_discount < 0 OR p_discount > 100 THEN
+        RAISE EXCEPTION 'Invalid booking pricing arguments' USING ERRCODE='22023';
+    END IF;
+    v_total := CASE WHEN p_discount = 100 THEN 1.00
+        ELSE round(((p_end-p_start)*p_room_price + p_services_total) * (1-p_discount/100), 2) END;
+    IF v_total > 99999999.99 THEN
+        RAISE EXCEPTION 'Booking amount exceeds storage limit' USING ERRCODE='23514';
+    END IF;
+    RETURN v_total;
+END;
+$$;
+
 -- Lock both ownership and the ban flag until the current transaction ends.
 CREATE OR REPLACE FUNCTION owner_is_banned(p_pet_id INT)
 RETURNS BOOLEAN LANGUAGE plpgsql
