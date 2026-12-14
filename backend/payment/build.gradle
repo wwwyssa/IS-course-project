@@ -1,0 +1,8 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    implementation project(':common-storage')
+    implementation 'org.springframework.statemachine:spring-statemachine-core:4.0.2'
+}

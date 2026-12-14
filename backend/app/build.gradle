@@ -1,0 +1,52 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot'
+}
+
+dependencies {
+    implementation project(':auth')
+    implementation project(':booking')
+    implementation project(':medical')
+    implementation project(':payment')
+    implementation project(':common-model')
+    implementation project(':common-security')
+    implementation project(':common-storage')
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    runtimeOnly 'org.postgresql:postgresql'
+}
+
+springBoot {
+    mainClass = 'web.SanatoriumApplication'
+}
+
+tasks.named('bootJar') {
+    archiveBaseName = 'sanatorium'
+}
+
+def frontendDirectory = rootProject.file('frontend')
+def npmCommand = System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm'
+
+tasks.register('frontendInstall', Exec) {
+    workingDir frontendDirectory
+    commandLine npmCommand, 'ci', '--no-audit', '--no-fund'
+    environment 'npm_config_cache', rootProject.file('.gradle-user-home/npm-cache').absolutePath
+    inputs.files(new File(frontendDirectory, 'package.json'), new File(frontendDirectory, 'package-lock.json'))
+    outputs.file(new File(frontendDirectory, 'node_modules/.package-lock.json'))
+}
+
+tasks.register('frontendBuild', Exec) {
+    dependsOn 'frontendInstall'
+    workingDir frontendDirectory
+    commandLine npmCommand, 'run', 'build'
+    inputs.files(fileTree(new File(frontendDirectory, 'src')), fileTree(new File(frontendDirectory, 'public')),
+            new File(frontendDirectory, 'index.html'), new File(frontendDirectory, 'vite.config.js'),
+            new File(frontendDirectory, 'package.json'), new File(frontendDirectory, 'package-lock.json'))
+    outputs.dir(new File(frontendDirectory, 'dist'))
+}
+
+tasks.named('processResources') {
+    dependsOn 'frontendBuild'
+    from(new File(frontendDirectory, 'dist')) { into 'static' }
+}

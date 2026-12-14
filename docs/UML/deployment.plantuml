@@ -1,100 +1,53 @@
 @startuml
-title ИС «Санаторий для животных» — развёртывание
+!pragma layout smetana
+title ИС «Санаторий для животных» — развёртывание монолита
 top to bottom direction
 skinparam shadowing false
 skinparam defaultFontName Arial
 skinparam defaultFontSize 14
 skinparam nodeStyle rectangle
 skinparam packageStyle rectangle
-skinparam nodesep 40
-skinparam ranksep 55
 skinparam ArrowColor #526175
 skinparam nodeBackgroundColor #F5F7FA
 skinparam artifactBackgroundColor #FFFFFF
-skinparam databaseBackgroundColor #EAF2F8
-hide stereotype
 
-node "Устройство пользователя" as client <<device>> #E8F4ED {
-  node "Веб-браузер" as browser <<executionEnvironment>> {
-    artifact "React SPA" as frontend
+node "Устройство пользователя" as client {
+  node "Веб-браузер" as browser {
+    artifact "Клиент REST API / React (проект)" as frontend
   }
 }
-
-node "Сервер приложения" as helios <<device>> {
-  node "JVM · API Gateway" as gatewayNode <<executionEnvironment>> #E8F4ED {
-    artifact "gateway.jar\nSpring Cloud Gateway" as gatewayJar
-    artifact "React build\nindex.html, JS, CSS" as reactBuild
+node "Сервер / компьютер разработчика" as host {
+  node "JVM · одно приложение Spring Boot" as jvm #E8F4ED {
+    artifact "sanatorium-1.0-SNAPSHOT.jar\nweb.SanatoriumApplication\nHTTP-порт 8080" as jar
+    artifact "Внутренние библиотеки\nauth · booking · medical · payment\ncommon-model · common-security · common-storage" as modules
   }
-
-  package "Микросервисы · отдельные Java-процессы" as services {
-    together {
-      node "JVM · Auth Service" as authNode <<executionEnvironment>> {
-        artifact "auth-service.jar" as authJar
-      }
-      node "JVM · Booking Service" as bookingNode <<executionEnvironment>> {
-        artifact "booking-service.jar\nвключая State Machine" as bookingJar #FFF3D6
-      }
-      node "JVM · Payment Service" as paymentNode <<executionEnvironment>> {
-        artifact "payment-service.jar" as paymentJar
-      }
-      node "JVM · Medical Service" as medicalNode <<executionEnvironment>> {
-        artifact "medical-service.jar" as medicalJar
-      }
+  package "Docker Compose · инфраструктура" {
+    node "PostgreSQL 17\n127.0.0.1:55432" as pg #EAF2F8 {
+      database "sanatorium.public\n18 таблиц + PL/pgSQL" as db
+      storage "volume pgdata" as pgdata
+    }
+    node "SeaweedFS 4.56 mini\nS3 API 127.0.0.1:8333" as s3 #EAF2F8 {
+      storage "Приватный bucket\nsanatorium-private" as bucket
+      storage "volume seaweeddata\nОбъекты и метаданные filer" as s3data
     }
   }
-
-  node "PostgreSQL · один экземпляр" as dbNode <<executionEnvironment>> #EAF2F8 {
-    together {
-      database "auth_db" as dbAuth
-      database "booking_db" as dbBooking
-      database "payment_db" as dbPayment
-      database "medical_db" as dbMedical
-    }
-  }
-
-  node "SeaweedFS\nОтдельный процесс · S3 API" as storage <<executionEnvironment>> #EAF2F8 {
-    storage "Постоянные данные SeaweedFS\nОбъекты и служебные метаданные" as objectData
-  }
-  node "Consul Agent (server)\nРеестр сервисов" as consul <<executionEnvironment>> #EAF2F8
+}
+node "Telegram" as telegram #F0EAF8 {
+  artifact "Login Widget\nПодписанные данные входа" as login
 }
 
-package "Внешняя инфраструктура" as external {
-  node "Telegram" as telegramHost <<external>> #F0EAF8 {
-    node "Telegram Login\nOpenID Connect" as telegramLogin <<executionEnvironment>>
-  }
-  node "Платёжный провайдер" as paymentHost <<external>> #F0EAF8 {
-    node "API и платёжная страница" as paymentGateway <<executionEnvironment>>
-  }
-}
+browser --> jar : REST / HTTP :8080 (разработка)
+browser --> login : HTTPS · вход
+login ..> browser : Подписанные данные
+jar --> modules : Библиотеки внутри JAR
+jar --> db : JDBC · один HikariCP pool
+jar --> bucket : S3 API · один клиент
+db --> pgdata
+bucket --> s3data
 
-browser -down-> gatewayNode : HTTPS · React SPA и API
-gatewayNode -down-> authNode : HTTP · /api/auth/
-gatewayNode -down-> bookingNode : HTTP · /api/bookings/
-gatewayNode -down-> paymentNode : HTTP · /api/payments/
-gatewayNode -down-> medicalNode : HTTP · /api/medical/
-
-bookingNode -right-> paymentNode : REST · платёж / статус
-paymentNode ..> bookingNode : REST · результат
-
-authNode -down-> dbAuth : JDBC / TCP
-bookingNode -down-> dbBooking : JDBC / TCP
-paymentNode -down-> dbPayment : JDBC / TCP
-medicalNode -down-> dbMedical : JDBC / TCP\nМетаданные, bucket и object_key
-medicalNode --> storage : S3 API / HTTP\nЗагрузка и получение объектов
-
-' Общая связь заменяет четыре повторяющиеся линии регистрации.
-services ..> consul : HTTP API\nРегистрация и поиск
-gatewayNode ..> consul : HTTP API\nПоиск адресов сервисов
-
-authNode --> telegramLogin : HTTPS / OIDC
-paymentNode --> paymentGateway : HTTPS API
-paymentGateway ..> gatewayNode : HTTPS webhook\n/api/payments/webhooks
-
-' Фиксация порядка колонок и уровней без видимых линий.
-authNode -[hidden]right-> bookingNode
-paymentNode -[hidden]right-> medicalNode
-dbAuth -[hidden]right-> dbBooking
-dbBooking -[hidden]right-> dbPayment
-dbPayment -[hidden]right-> dbMedical
-dbNode -[hidden]down-> external
+note bottom of jvm
+  Запуск: gradlew bootRun или java -jar.
+  Один application.yml и один Spring-контекст.
+  SQL создаёт структуру; Hibernate выполняет validate.
+end note
 @enduml

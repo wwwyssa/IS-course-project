@@ -1,78 +1,59 @@
 @startuml
-title ИС «Санаторий для животных» — диаграмма компонентов
+!pragma layout smetana
+title ИС «Санаторий для животных» — компоненты модульного монолита
 top to bottom direction
 skinparam shadowing false
 skinparam defaultFontName Arial
 skinparam defaultFontSize 14
 skinparam componentStyle uml2
 skinparam packageStyle rectangle
-skinparam nodesep 45
-skinparam ranksep 55
 skinparam ArrowColor #526175
 skinparam packageBackgroundColor #F5F7FA
 skinparam componentBackgroundColor #FFFFFF
-skinparam databaseBackgroundColor #EAF2F8
-skinparam NoteBackgroundColor #FFFBEA
-hide stereotype
 
-component "Браузер с React\nИнтерфейс пользователя" as frontend #E8F4ED
-component "API Gateway\nSpring Cloud Gateway\nHTTPS · React SPA · маршрутизация API" as gateway #E8F4ED
+component "Клиентский интерфейс\nБраузер / React (проект)" as frontend #E8F4ED
+component "Telegram Login Widget\nПодписанные данные входа" as telegram #F0EAF8
 
-
-package "Микросервисы · Spring Boot" as backend {
-  together {
-    component "Auth Service\nВход и пользователи" as authService
-    component "Booking Service\nБронирования" as bookingService {
-      component "State Machine\nПереходы статусов" as bookingStateMachine #FFF3D6
-    }
-    component "Payment Service\nПлатежи и статусы" as paymentService
-    component "Medical Service\nМедицина и отчёты" as medicalService
+package "Монолит Sanatorium · одна JVM / Spring-контекст" as app {
+  component "HTTP API · Spring MVC\nlocalhost:8080" as api #E8F4ED
+  package "Функциональные модули · Controller → Service → Repository" {
+    component "Auth\nВход и пользователи" as auth
+    component "Booking\nПитомцы, каталоги, бронирования\nSpring StateMachine и планировщик" as booking
+    component "Medical\nМедицинские данные и DOCX" as medical
+    component "Payment\nПлатежи и PDF-документы" as payment
   }
+  component "common-security\nЕдиная цепочка JWT / права" as security #EAF2F8
+  component "common-model\nEntity, DTO, EntityMapper" as model #EAF2F8
+  component "Уровень хранения\nJPA / JDBC / вызовы PL/pgSQL" as persistence #EAF2F8
+  component "common-storage\nОдин S3-клиент" as storageAdapter #EAF2F8
+  component "MockBankApi\nСинхронная оплата, проверка Луна" as bank #FFF3D6
 }
 
-package "Хранение данных" as data {
-  together {
-    database "auth_db" as dbAuth
-    database "booking_db" as dbBooking
-    database "payment_db" as dbPayment
-    database "medical_db" as dbMedical
-  }
-  component "SeaweedFS\nS3-совместимое хранилище\nФото, видео, документы" as storage #EAF2F8
-}
+database "PostgreSQL · одна БД\nsanatorium.public" as db #EAF2F8
+component "SeaweedFS\nS3 API · приватный bucket" as storage #EAF2F8
 
-package "Внешние системы" as external {
-  component "Telegram Login\nOpenID Connect" as telegram #F0EAF8
-  component "Платёжный провайдер\nAPI и платёжная страница" as externalPayment #F0EAF8
-}
-component "Consul\nРеестр сервисов" as consul #EAF2F8
+frontend --> api : REST / HTTP :8080
+frontend --> telegram : HTTPS · виджет входа
+telegram ..> frontend : Подписанные данные
+api --> security
+api --> auth : /api/auth
+api --> booking : /api/pets, /api/catalog, /api/bookings
+api --> medical : /api/medical
+api --> payment : /api/payments
+auth --> persistence
+booking --> persistence
+medical --> persistence
+payment --> persistence
+persistence --> model
+persistence --> db : JDBC / транзакции
+medical --> storageAdapter
+payment --> storageAdapter
+storageAdapter --> storage : S3 API
+payment ..> bank : Внутренний вызов Java (проект)
 
-frontend -down-> gateway : HTTPS\nReact SPA и API
-gateway -down-> authService : HTTP · /api/auth/
-gateway -down-> bookingService : HTTP · /api/bookings/
-gateway -down-> paymentService : HTTP · /api/payments/
-gateway -down-> medicalService : HTTP · /api/medical/
-
-bookingService -right-> paymentService : Создать платёж / запросить статус
-paymentService ..> bookingService : Результат оплаты
-
-authService -down-> dbAuth : JDBC
-bookingService -down-> dbBooking : JDBC
-paymentService -down-> dbPayment : JDBC
-medicalService -down-> dbMedical : JDBC\nМетаданные, bucket и object_key
-medicalService --> storage : S3 API / HTTP\nЗагрузка и получение объектов
-
-authService --> telegram : OIDC / HTTPS
-paymentService --> externalPayment : HTTPS API
-externalPayment ..> gateway : HTTPS webhook\n/api/payments/webhooks
-gateway ..> consul : HTTP API\nПоиск адресов сервисов
-backend ..> consul : Регистрация и обнаружение
-
-' Невидимые связи фиксируют порядок колонок и уровней.
-authService -[hidden]right-> bookingService
-paymentService -[hidden]right-> medicalService
-dbAuth -[hidden]right-> dbBooking
-dbBooking -[hidden]right-> dbPayment
-dbPayment -[hidden]right-> dbMedical
-data -[hidden]down-> external
-
+note bottom of app
+  Модули включены в один исполняемый JAR.
+  Внутреннее взаимодействие — вызовы Java.
+  Полная медицинская логика и банковский mock ещё проектируются.
+end note
 @enduml

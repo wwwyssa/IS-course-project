@@ -5,24 +5,30 @@
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
-      <module name="IS-course-project.auth-user-service" options="-parameters" />
-      <module name="IS-course-project.auth-user-service.main" options="-parameters" />
-      <module name="IS-course-project.auth-user-service.test" options="-parameters" />
-      <module name="IS-course-project.booking-service" options="-parameters" />
-      <module name="IS-course-project.booking-service.main" options="-parameters" />
-      <module name="IS-course-project.booking-service.test" options="-parameters" />
+      <module name="IS-course-project.app" options="-parameters" />
+      <module name="IS-course-project.app.main" options="-parameters" />
+      <module name="IS-course-project.app.test" options="-parameters" />
+      <module name="IS-course-project.auth" options="-parameters" />
+      <module name="IS-course-project.auth.main" options="-parameters" />
+      <module name="IS-course-project.auth.test" options="-parameters" />
+      <module name="IS-course-project.booking" options="-parameters" />
+      <module name="IS-course-project.booking.main" options="-parameters" />
+      <module name="IS-course-project.booking.test" options="-parameters" />
       <module name="IS-course-project.common-model" options="-parameters" />
       <module name="IS-course-project.common-model.main" options="-parameters" />
       <module name="IS-course-project.common-model.test" options="-parameters" />
+      <module name="IS-course-project.common-security" options="-parameters" />
+      <module name="IS-course-project.common-security.main" options="-parameters" />
+      <module name="IS-course-project.common-security.test" options="-parameters" />
       <module name="IS-course-project.common-storage" options="-parameters" />
       <module name="IS-course-project.common-storage.main" options="-parameters" />
       <module name="IS-course-project.common-storage.test" options="-parameters" />
-      <module name="IS-course-project.medical-service" options="-parameters" />
-      <module name="IS-course-project.medical-service.main" options="-parameters" />
-      <module name="IS-course-project.medical-service.test" options="-parameters" />
-      <module name="IS-course-project.payment-service" options="-parameters" />
-      <module name="IS-course-project.payment-service.main" options="-parameters" />
-      <module name="IS-course-project.payment-service.test" options="-parameters" />
+      <module name="IS-course-project.medical" options="-parameters" />
+      <module name="IS-course-project.medical.main" options="-parameters" />
+      <module name="IS-course-project.medical.test" options="-parameters" />
+      <module name="IS-course-project.payment" options="-parameters" />
+      <module name="IS-course-project.payment.main" options="-parameters" />
+      <module name="IS-course-project.payment.test" options="-parameters" />
     </option>
   </component>
 </project>

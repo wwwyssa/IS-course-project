@@ -14,6 +14,9 @@ subprojects {
     }
 
     pluginManager.withPlugin('java') {
+        dependencies {
+            implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+        }
         java {
             toolchain {
                 languageVersion = JavaLanguageVersion.of(17)
@@ -27,15 +30,6 @@ subprojects {
     }
 
     pluginManager.withPlugin('org.springframework.boot') {
-        dependencies {
-            implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
-            implementation project(':common-model')
-            implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-            implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-            implementation 'org.springframework.boot:spring-boot-starter-validation'
-            runtimeOnly 'org.postgresql:postgresql'
-        }
-
         tasks.named('bootRun') {
             workingDir = rootProject.projectDir
         }
@@ -44,6 +38,30 @@ subprojects {
             enabled = false
         }
     }
+}
+
+configure(subprojects.findAll { it.name in ['auth', 'booking', 'medical', 'payment'] }) {
+    pluginManager.withPlugin('java-library') {
+        dependencies {
+            api project(':common-model')
+            api project(':common-security')
+            implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+            implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+            implementation 'org.springframework.boot:spring-boot-starter-validation'
+        }
+    }
+}
+
+tasks.register('bootRun') {
+    group = 'application'
+    description = 'Run the Sanatorium monolith.'
+    dependsOn ':app:bootRun'
+}
+
+tasks.register('bootJar') {
+    group = 'build'
+    description = 'Build the executable Sanatorium monolith JAR.'
+    dependsOn ':app:bootJar'
 }
 
 tasks.named('build') {

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="GradleMigrationSettings" migrationVersion="1" />
   <component name="GradleSettings">
     <option name="linkedExternalProjectsSettings">
       <GradleProjectSettings>
@@ -7,12 +8,14 @@
         <option name="modules">
           <set>
             <option value="$PROJECT_DIR$" />
-            <option value="$PROJECT_DIR$/backend/auth-user-service" />
-            <option value="$PROJECT_DIR$/backend/booking-service" />
+            <option value="$PROJECT_DIR$/backend/app" />
+            <option value="$PROJECT_DIR$/backend/auth" />
+            <option value="$PROJECT_DIR$/backend/booking" />
             <option value="$PROJECT_DIR$/backend/common-model" />
+            <option value="$PROJECT_DIR$/backend/common-security" />
             <option value="$PROJECT_DIR$/backend/common-storage" />
-            <option value="$PROJECT_DIR$/backend/medical-service" />
-            <option value="$PROJECT_DIR$/backend/payment-service" />
+            <option value="$PROJECT_DIR$/backend/medical" />
+            <option value="$PROJECT_DIR$/backend/payment" />
           </set>
         </option>
       </GradleProjectSettings>

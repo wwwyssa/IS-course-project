@@ -1,6 +1,6 @@
 rootProject.name = 'IS-course-project'
 
-include 'common-model', 'common-storage', 'auth-user-service', 'booking-service', 'medical-service', 'payment-service'
+include 'app', 'auth', 'booking', 'medical', 'payment', 'common-model', 'common-storage', 'common-security'
 
 rootProject.children.each { module ->
     module.projectDir = file("backend/${module.name}")
