@@ -10,14 +10,14 @@ docker compose ps
 .\gradlew.bat build
 ```
 
-Medical и Payment запускаются отдельно:
+Монолит запускается одной командой:
 
 ```powershell
-.\gradlew.bat :medical-service:bootRun
-.\gradlew.bat :payment-service:bootRun
+.\gradlew.bat bootRun
 ```
 
-Каждая команда bootRun выполняется в своём терминале. SeaweedFS 4.56 работает
+Модули Medical и Payment работают внутри одного процесса Spring Boot на порту 8080.
+SeaweedFS 4.56 работает
 в режиме `mini`: master, volume, filer и S3 gateway находятся в одном процессе.
 Bucket из `S3_BUCKET` создаётся при запуске, если отсутствует. Весь `/data`, включая
 внутреннюю БД filer `/data/filerldb2`, хранится в Docker volume `seaweeddata`.
@@ -30,15 +30,15 @@ Admin UI и WebDAV отключены. SeaweedFS требует подпись S
 анонимный GET не используется для скачивания документов.
 
 Ключи задаются `S3_ACCESS_KEY` и `S3_SECRET_KEY`. Compose передаёт их SeaweedFS
-как `AWS_ACCESS_KEY_ID` и `AWS_SECRET_ACCESS_KEY`, а приложения используют их
+как `AWS_ACCESS_KEY_ID` и `AWS_SECRET_ACCESS_KEY`, а приложение использует их
 через `storage.s3`. Параметры, значения для локальной разработки и настройки
 PostgreSQL перечислены в [шаблоне окружения](../.env.example). При смене
-параметров нужно перезапустить соответствующие контейнеры и приложения.
+параметров нужно перезапустить соответствующие контейнеры и приложение.
 
 ## Общий модуль
 
 [common-storage](../backend/common-storage) — обычная Java-библиотека,
-подключённая к Medical и Payment. Она не запускает отдельный микросервис.
+подключённая к модулям Medical, Payment и запускающему модулю app.
 Версия AWS SDK for Java — 2.60.0; используется синхронный S3Client с path-style
 адресацией и URLConnection HTTP-клиентом.
 
@@ -52,7 +52,7 @@ PostgreSQL перечислены в [шаблоне окружения](../.env
 | `storage.ObjectStorageException` | Ошибка S3/сети/прав доступа к хранилищу |
 | `storage.TransactionalObjectWriter` | Загрузка с компенсационным удалением при rollback БД |
 | `config.S3Properties` | Проверяемые параметры подключения без вывода ключей в toString |
-| `config.S3StorageConfiguration` | Общие Spring beans для Medical и Payment |
+| `config.S3StorageConfiguration` | Единственные S3 beans приложения, общие для Medical и Payment |
 
 Таймаут подключения — 5 секунд, сокета и одной попытки — 30 секунд,
 общего S3-вызова — 60 секунд. При запуске приложения выполняется HeadBucket:
@@ -61,7 +61,7 @@ PostgreSQL перечислены в [шаблоне окружения](../.env
 
 ## Медицинские карты
 
-[FileService](../backend/medical-service/src/main/java/service/FileService.java)
+[FileService](../backend/medical/src/main/java/service/FileService.java)
 предоставляет методы:
 
 - `uploadMedicalCard(actorId, cardId, filename, content)` — записывает новую
@@ -79,6 +79,9 @@ PostgreSQL перечислены в [шаблоне окружения](../.env
 от 1 байта до 10 MiB и структура OOXML: `[Content_Types].xml` с типом главного
 Word-документа и `word/document.xml`. Архив ограничен 1024 элементами
 и 32 MiB распакованных данных; внешние XML-сущности/DTD запрещены.
+Строка карты блокируется до окончания транзакции. Успешная загрузка новой
+версии сбрасывает её `ver_status` в PENDING в той же транзакции, что и запись
+метаданных файла. Ошибка загрузки или сохранения не меняет прежний статус.
 Файл переименовывается в уникальный S3 key:
 
 ```text
@@ -89,6 +92,7 @@ medical-cards/<cardId>/<UUID>.docx
 s3_object_key, original_name, type и size_bytes. report_id остаётся NULL.
 file_id и created_at получаются из PostgreSQL. Перезаписи прежнего объекта
 под тем же key нет; прежние версии доступны в общем списке файлов.
+Создание карты, изменение аллергий и проверка описаны в [medical.md](medical.md).
 
 Скачивание также поддерживает файлы ежедневных отчётов, уже описанные
 в `files`: принадлежность проверяется через отчёт, бронь и питомца.
@@ -96,7 +100,7 @@ file_id и created_at получаются из PostgreSQL. Перезаписи
 
 ## Договоры, акты и чеки
 
-[DocumentService](../backend/payment-service/src/main/java/service/DocumentService.java)
+[DocumentService](../backend/payment/src/main/java/service/DocumentService.java)
 сохраняет готовые PDF и их метаданные, возвращает список документов брони
 и скачивает документ по ID. Загружать могут STAFF и ADMIN; читать — они же
 и OWNER питомца, которому принадлежит бронь. VET не получает финансовые
@@ -139,13 +143,14 @@ S3 во время компенсационного удаления возмо�
 
 ## Граница с HTTP и авторизацией
 
-Здесь реализован сервисный слой, публичные HTTP-контроллеры документов
-не добавлены. Передаваемый в методы actorId должен происходить из проверенной
-сервером личности после Telegram-входа. Нельзя брать actorId из произвольного
-заголовка или поля запроса и считать это авторизацией.
+HTTP-контроллеры документов реализованы и требуют Bearer JWT после Telegram-входа.
+MedicalFileController и BookingDocumentController получают UserPrincipal из
+Spring Security и передают его userId в сервисы. Произвольный actorId из
+заголовка или тела запроса не используется. Контракт — [auth.md](auth.md)
+и [OpenAPI](api/auth-files.openapi.json).
 
-FileDownload и DocumentDownload реализуют AutoCloseable. Контроллер должен
-передать поток содержимого клиенту и закрыть его после завершения передачи.
+FileDownload и DocumentDownload реализуют AutoCloseable. Контроллеры передают
+содержимое через StreamingResponseBody и закрывают поток после передачи.
 Сервис возвращает собственные DTO и InputStream, не JPA-сущность в JSON.
 
 Демонстрационные строки из `db/seed.sql` содержат только пример метаданных:
