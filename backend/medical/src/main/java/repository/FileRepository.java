@@ -1,6 +1,7 @@
 package repository;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Optional;
@@ -9,7 +10,6 @@ import model.DailyReport;
 import model.MedicalCard;
 import model.Pet;
 import model.StoredFile;
-import model.User;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -17,16 +17,12 @@ public class FileRepository {
     @PersistenceContext
     private EntityManager entityManager;
 
-    public Optional<User> findUser(int id) {
-        return Optional.ofNullable(entityManager.find(User.class, id));
-    }
-
     public Optional<Pet> findPet(int id) {
         return Optional.ofNullable(entityManager.find(Pet.class, id));
     }
 
-    public Optional<MedicalCard> findCard(int id) {
-        return Optional.ofNullable(entityManager.find(MedicalCard.class, id));
+    public Optional<MedicalCard> lockCard(int id) {
+        return Optional.ofNullable(entityManager.find(MedicalCard.class, id, LockModeType.PESSIMISTIC_WRITE));
     }
 
     public Optional<StoredFile> findFile(int id) {

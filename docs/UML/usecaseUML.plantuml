@@ -10,7 +10,6 @@ actor "Владелец животного" as Owner
 actor "Сотрудник санатория" as Staff
 actor "Администратор" as Admin
 actor "Ветеринар" as Vet
-actor "Платёжный сервис" as Payment
 actor "Telegram\nПровайдер входа" as Telegram
 actor "Авторизованный пользователь" as User
 
@@ -46,7 +45,7 @@ rectangle "Информационная система санатория для
     usecase "Завершить проживание" as CheckOut
     usecase "Оплатить услуги" as Pay
     usecase "Просмотреть чеки\nи историю платежей" as Receipts
-    usecase "Обработать подтверждение\nплатежа от провайдера" as PaymentResult
+    usecase "Обработать результат\nбанковского mock" as PaymentResult
     usecase "Просмотреть статус оплаты" as PaymentStatus
     usecase "Скачать договоры и акты" as Contracts
     usecase "Применить промокод\nили бонусы" as Discount
@@ -150,8 +149,7 @@ Vet -- Conclusion
 Vet -- Emergency
 Vet -- Chat
 
-Payment -- Pay
-Payment -- PaymentResult
+Pay ..> PaymentResult : <<include>>
 
 Book ..> Availability : <<include>>
 Book ..> Price : <<include>>
@@ -168,10 +166,10 @@ legend bottom left
   Вход через Telegram — вариант входа; при первом входе создаётся учётная запись владельца.
   Доступ к данным животных и файлам ограничивается правами пользователя.
   Согласование лечебного рациона — отдельное действие ветеринара после запроса владельца.
-  Payment Service проверяет результат оплаты; возврат браузера оплату не подтверждает.
-  Статусы бронирования меняет Booking Service по правилам State Machine.
+  Модуль Payment проверяет результат банковского mock внутри монолита.
+  Статусы бронирования проверяет модуль Booking по правилам State Machine и SQL.
   Автоматическое истечение срока оплаты описывается на диаграмме состояний.
-  API Gateway — единая точка входа; он отдаёт React SPA и маршрутизирует API-запросы.
-  API Gateway, Consul, JWT и базы данных — внутренние механизмы, а не акторы этой модели.
+  Единая точка входа — HTTP API одного приложения Spring Boot.
+  Модули Auth, Booking, Medical, Payment, JWT и БД — внутренние механизмы.
 endlegend
 @enduml

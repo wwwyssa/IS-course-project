@@ -1,9 +1,9 @@
 ' Проект классов этапа 3. Шесть самостоятельных представлений в одном файле.
 ' Модели соответствуют 18 таблицам и 110 полям текущей sanatorium.public.
-' Предметные модели реализованы в backend/common-model; остальные классы — проект.
+' Предметные модели и Модуль Booking реализованы; остальные представления содержат также проектируемые классы.
 
 @startuml classDiagram
-title ИС «Санаторий для животных» — общая архитектура классов
+title ИС «Санаторий для животных» — классы модульного монолита
 top to bottom direction
 skinparam defaultFontName Arial
 skinparam defaultFontSize 13
@@ -17,7 +17,12 @@ skinparam nodesep 35
 skinparam ranksep 55
 hide empty members
 
-package "Auth & User Service" {
+package "Монолит Sanatorium · одна JVM" {
+class SanatoriumApplication <<SpringBootApplication>> {
+  + main(args: String[]): void
+}
+
+package "Модуль Auth" {
   class AuthController <<Controller>> {
     + login(request: TelegramLoginRequest): AuthResponse
   }
@@ -28,42 +33,49 @@ package "Auth & User Service" {
     + findByTelegramId(id: long): Optional<User>
   }
   class TelegramLoginVerifier <<Adapter>> {
-    + verify(proof: String): TelegramIdentity
+    + verify(proof: Map<String, String>): TelegramIdentity
   }
   AuthController --> AuthService
   AuthService --> UserRepository
   AuthService --> TelegramLoginVerifier
 }
 
-package "Booking Service" {
+package "Модуль Booking" {
   class BookingController <<Controller>> {
-    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
-    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
+    + create(actor: UserPrincipal, request: CreateBookingRequest): BookingDetails
+    + applyPromo(actor: UserPrincipal, id: int, code: String): BookingDetails
   }
   class BookingService <<Service>> {
-    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
-    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
-    + cancel(actor: UserPrincipal, id: int): void
+    + create(actor: UserPrincipal, request: CreateBookingRequest): BookingDetails
+    + applyPromo(actor: UserPrincipal, id: int, code: String): BookingDetails
+    + cancel(actor: UserPrincipal, id: int): BookingDetails
   }
   class BookingRepository <<Repository>> {
-    + findById(id: int): Optional<Booking>
-    + recalculateTotal(id: int): void
+    + lock(id: int): Optional<Booking>
+    + recalculate(id: int): void
     + checkOut(id: int): void
   }
   class BookingStateMachine <<Spring StateMachine>> {
-    + check(booking: Booking, event: BookingEvent): void
-    + synchronize(saved: Booking): void
+    + target(current: BookingStatus, event: BookingEvent): BookingStatus
   }
-  class PaymentClient <<REST client>> {
-    + cancelPending(bookingId: int): void
-  }
+  class PetController <<Controller>>
+  class PetService <<Service>>
+  class PetRepository <<Repository>>
+  class CatalogController <<Controller>>
+  class CatalogService <<Service>>
+  class CatalogRepository <<Repository>>
+  class BookingAccessPolicy
   BookingController --> BookingService
   BookingService --> BookingRepository
   BookingService --> BookingStateMachine
-  BookingService --> PaymentClient
+  BookingService --> BookingAccessPolicy
+  PetController --> PetService
+  PetService --> PetRepository
+  CatalogController --> CatalogService
+  CatalogService --> CatalogRepository
 }
 
-package "Medical Service" {
+package "Модуль Medical" {
   class MedicalController <<Controller>> {
     + getHistory(actor: UserPrincipal, petId: int): JsonNode
     + getVeterinarians(): List<VetView>
@@ -84,7 +96,7 @@ package "Medical Service" {
   MedicalService --> MedicalRepository
 }
 
-package "Payment Service" {
+package "Модуль Payment" {
   class PaymentController <<Controller>> {
     + pay(actor: UserPrincipal, request: PayRequest): PaymentResult
     + cancelPending(bookingId: int): void
@@ -97,7 +109,7 @@ package "Payment Service" {
     + insert(payment: Payment): Payment
     + saveBankResult(payment: Payment): void
   }
-  class MockBankApi <<Mock>> {
+  class MockBankApi <<проект>> {
     + pay(request: BankPaymentRequest): BankResponse
   }
   class PaymentStateMachine <<Spring StateMachine>> {
@@ -114,7 +126,8 @@ package "Payment Service" {
   PaymentService --> DocumentService
 }
 
-package "Общие типы инфраструктуры · экземпляры в каждом JVM" {
+package "Общая инфраструктура · один Spring-контекст" {
+  class EntityManager <<JPA>>
   class JdbcTemplate <<Spring JDBC>>
   class DataSource <<sanatorium.public>>
   class AccessPolicy {
@@ -127,20 +140,21 @@ package "Общие типы инфраструктуры · экземпляр�
     + delete(bucket: String, key: String): void
   }
   class S3ObjectStorage <<SeaweedFS adapter>>
+  EntityManager --> DataSource
   JdbcTemplate --> DataSource
   S3ObjectStorage ..|> ObjectStorage
 }
 
-UserRepository --> JdbcTemplate
-BookingRepository --> JdbcTemplate
+UserRepository --> EntityManager
+BookingRepository --> EntityManager
+PetRepository --> EntityManager
+CatalogRepository --> EntityManager
 MedicalRepository --> JdbcTemplate
 PaymentRepository --> JdbcTemplate
-BookingService --> AccessPolicy
 MedicalService --> AccessPolicy
 PaymentService --> AccessPolicy
 FileService --> ObjectStorage
 DocumentService --> ObjectStorage
-PaymentClient ..> PaymentController : REST
 AuthController -[hidden]right-> BookingController
 BookingController -[hidden]right-> MedicalController
 MedicalController -[hidden]right-> PaymentController
@@ -148,11 +162,19 @@ MedicalController -[hidden]right-> PaymentController
 note bottom of BookingRepository
   CALL recalculate_booking_total(id)
   CALL check_out_booking(id)
+  CALL expire_bookings()
+  SELECT * FROM get_payments(...)
 end note
 note bottom of PaymentRepository
   Запись SUCCEEDED вызывает триггер подтверждения брони.
   Сервис перечитывает статус; StateMachine синхронизируется с БД.
 end note
+
+SanatoriumApplication ..> AuthController : единый контекст
+SanatoriumApplication ..> BookingController
+SanatoriumApplication ..> FileService
+SanatoriumApplication ..> DocumentService
+}
 @enduml
 
 @startuml classDomain
@@ -401,7 +423,7 @@ end note
 @enduml
 
 @startuml classAuth
-title Auth & User Service — классы трёх уровней и Telegram-вход
+title Модуль Auth — классы трёх уровней и Telegram-вход
 top to bottom direction
 skinparam defaultFontName Arial
 skinparam defaultFontSize 13
@@ -515,7 +537,8 @@ end note
 @enduml
 
 @startuml classBooking
-title Booking Service — бронирования, питомцы и каталог
+title Модуль Booking — реализованная архитектура
+!pragma layout smetana
 top to bottom direction
 skinparam defaultFontName Arial
 skinparam defaultFontSize 13
@@ -524,80 +547,99 @@ skinparam classAttributeIconSize 0
 skinparam packageStyle rectangle
 skinparam classBackgroundColor #EFF6FF
 skinparam ArrowColor #526175
-skinparam nodesep 35
-skinparam ranksep 50
 hide empty members
 
 package "Controller" {
   class BookingController {
-    - bookings: BookingService
-    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
-    + getMine(actor: UserPrincipal): List<Booking>
-    + getById(actor: UserPrincipal, id: int): Booking
-    + changeDates(actor: UserPrincipal, id: int, dates: StayDates): Booking
-    + setService(actor: UserPrincipal, id: int, item: ServiceSelection): Booking
-    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
-    + cancel(actor: UserPrincipal, id: int): void
-    + checkIn(actor: UserPrincipal, id: int): void
-    + checkOut(actor: UserPrincipal, id: int): void
+    + quote(request: BookingQuoteRequest): BookingQuote
+    + create(actor: UserPrincipal, request: CreateBookingRequest): BookingDetails
+    + list(actor, petId, status, limit, offset): List<BookingData>
+    + get(actor: UserPrincipal, id: int): BookingDetails
+    + dates(actor, id, request: StayDates): BookingDetails
+    + service(actor, id, serviceId, request: ServiceSelection): BookingDetails
+    + deleteService(actor, id, serviceId): BookingDetails
+    + promo(actor, id, request: ApplyPromoRequest): BookingDetails
+    + removePromo(actor, id): BookingDetails
+    + cancel(actor, id): BookingDetails
+    + checkIn(actor, id): BookingDetails
+    + checkOut(actor, id): BookingDetails
+    + extend(actor, id, request: ExtensionRequest): BookingDetails
   }
   class PetController {
-    - pets: PetService
-    + getMine(actor: UserPrincipal): List<Pet>
-    + save(actor: UserPrincipal, request: PetRequest): Pet
+    + list(actor, ownerId, limit, offset): List<PetData>
+    + get(actor, id): PetData
+    + create(actor, request: PetRequest): PetData
+    + update(actor, id, request: PetRequest): PetData
+    + delete(actor, id): void
   }
   class CatalogController {
-    - catalog: CatalogService
-    + getRooms(): List<Room>
-    + getCategories(): List<RoomCategory>
-    + getServices(): List<AdditionalService>
-    + findAvailable(dates: StayDates): List<Room>
-    + saveRoom(actor: UserPrincipal, room: Room): Room
-    + saveCategory(actor: UserPrincipal, category: RoomCategory): RoomCategory
-    + saveService(actor: UserPrincipal, service: AdditionalService): AdditionalService
+    + rooms(categoryId): List<RoomData>
+    + categories(): List<RoomCategoryData>
+    + services(): List<AdditionalServiceData>
+    + available(startDate, endDate, categoryId): List<RoomData>
+    + promos(actor): List<PromoCodeData>
+    + createRoom(actor, request): RoomData
+    + updateRoom(actor, id, request): RoomData
+    + deleteRoom(actor, id): void
+    + createCategory(actor, request): RoomCategoryData
+    + updateCategory(actor, id, request): RoomCategoryData
+    + deleteCategory(actor, id): void
+    + createService(actor, request): AdditionalServiceData
+    + updateService(actor, id, request): AdditionalServiceData
+    + deleteService(actor, id): void
+    + createPromo(actor, request): PromoCodeData
+    + updatePromo(actor, id, request): PromoCodeData
+    + deletePromo(actor, id): void
   }
 }
 package "Service" {
   class BookingService {
-    - bookings: BookingRepository
-    - pets: PetRepository
-    - catalog: CatalogRepository
-    - states: BookingStateMachine
-    - payments: PaymentClient
-    - access: AccessPolicy
-    + create(actor: UserPrincipal, request: CreateBookingRequest): Booking
-    + getMine(actor: UserPrincipal): List<Booking>
-    + getById(actor: UserPrincipal, id: int): Booking
-    + changeDates(actor: UserPrincipal, id: int, dates: StayDates): Booking
-    + setService(actor: UserPrincipal, id: int, item: ServiceSelection): Booking
-    + applyPromo(actor: UserPrincipal, id: int, code: String): Booking
-    + cancel(actor: UserPrincipal, id: int): void
-    + checkIn(actor: UserPrincipal, id: int): void
-    + checkOut(actor: UserPrincipal, id: int): void
+    + create(actor, request): BookingDetails
+    + quote(request): BookingQuote
+    + list(actor, petId, status, limit, offset): List<BookingData>
+    + get(actor, id): BookingDetails
+    + changeDates(actor, id, dates): BookingDetails
+    + setService(actor, id, serviceId, quantity): BookingDetails
+    + deleteService(actor, id, serviceId): BookingDetails
+    + applyPromo(actor, id, code): BookingDetails
+    + removePromo(actor, id): BookingDetails
+    + cancel(actor, id): BookingDetails
+    + checkIn(actor, id): BookingDetails
+    + checkOut(actor, id): BookingDetails
+    + extend(actor, id, request): BookingDetails
     + expireUnpaid(): void
   }
   class PetService {
-    - pets: PetRepository
-    - access: AccessPolicy
-    + getMine(actor: UserPrincipal): List<Pet>
-    + save(actor: UserPrincipal, request: PetRequest): Pet
+    + list(actor, ownerId, limit, offset): List<PetData>
+    + get(actor, id): PetData
+    + create(actor, request): PetData
+    + update(actor, id, request): PetData
+    + delete(actor, id): void
   }
   class CatalogService {
-    - catalog: CatalogRepository
-    - bookings: BookingRepository
-    - access: AccessPolicy
-    + getRooms(): List<Room>
-    + getCategories(): List<RoomCategory>
-    + getServices(): List<AdditionalService>
-    + findAvailable(dates: StayDates): List<Room>
-    + saveRoom(actor: UserPrincipal, room: Room): Room
-    + saveCategory(actor: UserPrincipal, category: RoomCategory): RoomCategory
-    + saveService(actor: UserPrincipal, service: AdditionalService): AdditionalService
+    + rooms(categoryId): List<RoomData>
+    + categories(): List<RoomCategoryData>
+    + services(): List<AdditionalServiceData>
+    + available(startDate, endDate, categoryId): List<RoomData>
+    + promos(actor): List<PromoCodeData>
+    + saveRoom(actor, id, request): RoomData
+    + saveCategory(actor, id, request): RoomCategoryData
+    + saveService(actor, id, request): AdditionalServiceData
+    + savePromo(actor, id, request): PromoCodeData
+    + deleteRoom(actor, id): void
+    + deleteCategory(actor, id): void
+    + deleteService(actor, id): void
+    + deletePromo(actor, id): void
   }
-  class BookingStateMachine {
-    - factory: StateMachineFactory<BookingStatus, BookingEvent>
-    + check(booking: Booking, event: BookingEvent): void
-    + synchronize(saved: Booking): void
+  class BookingStateMachine <<Spring StateMachine>> {
+    + target(current: BookingStatus, event: BookingEvent): BookingStatus
+  }
+  class BookingAccessPolicy {
+    + actor(principal): User
+    + requireRead(user, pet): void
+    + requireManage(user, pet): void
+    + requireStaff(user): void
+    + requireUnbannedOwner(pet): void
   }
   class BookingExpirationJob <<Scheduler>> {
     + run(): void
@@ -605,72 +647,41 @@ package "Service" {
 }
 package "Repository" {
   class BookingRepository {
-    - jdbc: JdbcTemplate
-    + findById(id: int): Optional<Booking>
-    + findByOwner(ownerId: int): List<Booking>
-    + insert(booking: Booking): Booking
-    + updateDates(id: int, dates: StayDates): void
-    + setService(id: int, item: BookingServiceItem): void
-    + deleteService(id: int, serviceId: int): void
-    + setDiscount(id: int, percent: BigDecimal): void
-    + updateStatusIfCurrent(id: int, expected: BookingStatus, target: BookingStatus): boolean
-    + recalculateTotal(id: int): void
-    + checkOut(id: int): void
-    + expireBookings(): void
+    + lockPricing(): void
+    + lock(id): Optional<Booking>
+    + list(ownerId, petId, status, limit, offset): List<Booking>
+    + petOverlaps(petId, start, end, excludedId): boolean
+    + roomOverlaps(roomId, start, end, excludedId): boolean
+    + hasBlockingPayment(id): boolean
+    + insert(booking): Booking
+    + items(id): List<BookingServiceItem>
+    + payments(id): List<Payment>
+    + recalculate(id): void
+    + checkOut(id): void
+    + expire(): void
+    + requestPaymentCancellation(id): void
+    + requestExpiredPaymentCancellation(): void
+    + refresh(booking): Booking
   }
   class PetRepository {
-    - jdbc: JdbcTemplate
-    + findById(id: int): Optional<Pet>
-    + findByOwner(ownerId: int): List<Pet>
-    + save(ownerId: int, request: PetRequest): Pet
+    + findUser(id): Optional<User>
+    + find(id): Optional<Pet>
+    + lock(id): Optional<Pet>
+    + list(ownerId, limit, offset): List<Pet>
+    + insert(pet): Pet
+    + delete(pet): void
   }
   class CatalogRepository {
-    - jdbc: JdbcTemplate
-    + findRooms(): List<Room>
-    + findCategories(): List<RoomCategory>
-    + findServices(): List<AdditionalService>
-    + findAvailable(dates: StayDates): List<Room>
-    + findRoomPrice(id: int): BigDecimal
-    + findServicePrice(id: int): BigDecimal
-    + findActivePromo(code: String): Optional<PromoCode>
-    + saveRoom(room: Room): Room
-    + saveCategory(category: RoomCategory): RoomCategory
-    + saveService(service: AdditionalService): AdditionalService
+    + room(id): Optional<Room>
+    + category(id): Optional<RoomCategory>
+    + service(id): Optional<AdditionalService>
+    + promo(code): Optional<PromoCode>
+    + available(start, end, categoryId): List<Room>
+    + quote(start, end, roomPrice, items, discount): BigDecimal
+    + insert(value): T
+    + delete(value): void
   }
-}
-class PaymentClient <<REST client>> {
-  + cancelPending(bookingId: int): void
-}
-package "DTO и события" {
-  class CreateBookingRequest {
-    + petId: int
-    + roomId: int
-    + dates: StayDates
-    + services: List<ServiceSelection>
-  }
-  class StayDates {
-    + startDate: LocalDate
-    + endDate: LocalDate
-  }
-  class ServiceSelection {
-    + serviceId: int
-    + quantity: int
-  }
-  class PetRequest {
-    + petId: Integer [0..1]
-    + name: String
-    + species: String
-    + breed: String [0..1]
-    + gender: String [0..1]
-    + characteristics: String [0..1]
-    + birthday: LocalDate [0..1]
-  }
-  enum BookingEvent {
-    CANCEL
-    CHECK_IN
-    CHECK_OUT
-    EXPIRE
-  }
+  class EntityManager <<JPA>>
 }
 BookingController --> BookingService
 PetController --> PetService
@@ -678,31 +689,39 @@ CatalogController --> CatalogService
 BookingService --> BookingRepository
 BookingService --> PetRepository
 BookingService --> CatalogRepository
-PetService --> PetRepository
-CatalogService --> CatalogRepository
-CatalogService --> BookingRepository : expireBookings
 BookingService --> BookingStateMachine
-BookingService --> PaymentClient
+BookingService --> BookingAccessPolicy
+PetService --> PetRepository
+PetService --> BookingAccessPolicy
+CatalogService --> CatalogRepository
+CatalogService --> BookingRepository : lockPricing
+CatalogService --> BookingAccessPolicy
+BookingAccessPolicy --> PetRepository
 BookingExpirationJob --> BookingService
-CreateBookingRequest --> StayDates
-CreateBookingRequest --> ServiceSelection
-BookingStateMachine ..> BookingEvent
+BookingRepository --> EntityManager
+PetRepository --> EntityManager
+CatalogRepository --> EntityManager
 
 note bottom of BookingRepository
-  recalculateTotal → CALL recalculate_booking_total(id)
-  checkOut → CALL check_out_booking(id)
-  expireBookings → CALL expire_bookings()
+  CALL recalculate_booking_total(id)
+  CALL expire_bookings()
+  CALL check_out_booking(id)
+  SELECT * FROM get_payments(...)
+  FOR NO KEY UPDATE; таблица услуг блокируется до строки брони.
 end note
-note bottom of BookingService
-  Методы изменения — транзакции Spring.
-  Цены и скидка берутся на сервере; пересчёт выполняется в БД.
-  После записи статус перечитывается и передаётся StateMachine.
-  Пересчёт и изменение дат — для AWAITING_PAYMENT без успешной оплаты.
+note bottom of CatalogRepository
+  quote → SELECT calculate_booking_amount(...)
+  Та же SQL-формула используется процедурой пересчёта.
+end note
+note bottom of BookingStateMachine
+  Отдельный экземпляр на операцию, состояние из БД.
+  CANCEL, CHECK_IN, CHECK_OUT.
+  Подтверждение оплаты и истечение срока выполняет PostgreSQL.
 end note
 @enduml
 
 @startuml classMedical
-title Medical Service — медкарты, события, приёмы и файлы
+title Модуль Medical — медкарты, события, приёмы и файлы
 top to bottom direction
 skinparam defaultFontName Arial
 skinparam defaultFontSize 13
@@ -990,7 +1009,7 @@ end note
 @enduml
 
 @startuml classPayment
-title Payment Service — платёжные попытки, банковский mock и документы
+title Модуль Payment — платёжные попытки, банковский mock и документы
 top to bottom direction
 skinparam defaultFontName Arial
 skinparam defaultFontSize 13
