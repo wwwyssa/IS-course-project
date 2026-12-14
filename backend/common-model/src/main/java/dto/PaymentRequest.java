@@ -14,4 +14,17 @@ public class PaymentRequest {
     @NotBlank
     @Size(max = 255)
     public String idemKey;
+
+    @NotBlank
+    @Size(max = 19)
+    public String cardNumber;
+
+    /** Срок действия в формате MM/YY. Только для передачи в банк. */
+    @NotBlank
+    @Size(max = 5)
+    public String expiry;
+
+    @NotBlank
+    @Size(max = 4)
+    public String cvv;
 }
